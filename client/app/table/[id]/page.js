@@ -315,16 +315,16 @@ export default function CustomerMenu() {
             {menu.map(item => (
               <div key={item._id} className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
                 <img
-                  src={item.image || 'https://via.placeholder.com/400x300'}
+                  src={item.image || 'https://via.placeholder.com/600x400'}
                   alt={item.name}
-                  className="w-full h-40 object-cover"
+                  className="w-full h-70 "
                 />
                 <div className="p-4 flex flex-col flex-grow">
                   <h3 className="font-bold text-lg text-slate-800">{item.name}</h3>
                   <p className="text-sm text-slate-500 line-clamp-2 mt-1 flex-grow">{item.description}</p>
                   
                   <div className="flex justify-between items-center mt-4">
-                    <span className="text-md font-bold text-slate-900">₹{item.price.toFixed(2)}</span>
+                    <span className="text-md font-bold text-slate-900">NRP.{item.price.toFixed(2)}</span>
                     
                     {/* Add/Remove Buttons */}
                     <div className="flex items-center">
