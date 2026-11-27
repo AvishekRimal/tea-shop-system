@@ -147,15 +147,28 @@ export default function LiveOrders() {
     );
   };
 
+ const isReadyMadeItem = (it) =>
+    it?.itemType === 'Ready-Made' || it?.menuItem?.itemType === 'Ready-Made';
+
  const isReadyMadeOrder = (order) =>
     order.orderType === 'Ready-Made' ||
     (Array.isArray(order.items) &&
       order.items.length > 0 &&
-      order.items.every(
-        (it) => it.itemType === 'Ready-Made' || it.menuItem?.itemType === 'Ready-Made'
-      ));
+      order.items.every(isReadyMadeItem));
 
- const kitchenOrders = orders.filter(o => !isReadyMadeOrder(o));
+ const kitchenOrders = orders
+    .filter((o) => !isReadyMadeOrder(o))
+    .map((o) => {
+      const originalItems = Array.isArray(o.items) ? o.items : [];
+      const kitchenItems = originalItems.filter((it) => !isReadyMadeItem(it));
+      if (kitchenItems.length === originalItems.length) return o;
+      const kitchenTotal = kitchenItems.reduce(
+        (sum, it) => sum + (it.price || 0) * (it.quantity || 0),
+        0
+      );
+      return { ...o, items: kitchenItems, totalAmount: kitchenTotal };
+    })
+    .filter((o) => o.items.length > 0);
 
  const readyOrdersByTable = orders
     .filter(o => o.status === 'Ready' || o.status === 'Served')

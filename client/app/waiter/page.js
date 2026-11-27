@@ -251,7 +251,8 @@ export default function WaiterPage() {
           menuItem: itemId,
           name: item.name,
           price: item.price,
-          quantity
+          quantity,
+          itemType: item.itemType
         };
       })
       .filter(Boolean);

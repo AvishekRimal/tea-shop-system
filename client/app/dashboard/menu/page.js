@@ -33,11 +33,15 @@ const Modal = ({ children, onClose, title }) => (
   </div>
 );
 
+const READY_MADE_CATEGORIES = new Set(['Cold Drinks', 'Beer', 'Cigarette']);
+
 const ItemForm = ({ isEdit = false, item, setItem, handleSubmit, handleFileChange, preview, loading }) => {
   const itemType = item.itemType || 'Kitchen';
+  const [typeManuallySet, setTypeManuallySet] = useState(false);
 
   const handleTypeChange = (e) => {
     const nextType = e.target.value;
+    setTypeManuallySet(true);
     setItem({
       ...item,
       itemType: nextType,
@@ -48,6 +52,26 @@ const ItemForm = ({ isEdit = false, item, setItem, handleSubmit, handleFileChang
               ? '5'
               : item.estimatedCookingTime),
     });
+  };
+
+  const handleCategoryChange = (e) => {
+    const nextCategory = e.target.value;
+    if (!isEdit && !typeManuallySet) {
+      const autoType = READY_MADE_CATEGORIES.has(nextCategory) ? 'Ready-Made' : 'Kitchen';
+      setItem({
+        ...item,
+        category: nextCategory,
+        itemType: autoType,
+        estimatedCookingTime:
+          autoType === 'Ready-Made'
+            ? '0'
+            : (!item.estimatedCookingTime || item.estimatedCookingTime === '0' || item.estimatedCookingTime === 0
+                ? '5'
+                : item.estimatedCookingTime),
+      });
+      return;
+    }
+    setItem({ ...item, category: nextCategory });
   };
 
   return (
@@ -91,7 +115,7 @@ const ItemForm = ({ isEdit = false, item, setItem, handleSubmit, handleFileChang
       </div>
       
       <div className={`grid grid-cols-1 ${itemType === 'Kitchen' ? 'sm:grid-cols-2' : ''} gap-4`}>
-        <select className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.category} onChange={e => setItem({...item, category: e.target.value})}>
+        <select className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.category} onChange={handleCategoryChange}>
           <option>Tea</option>
           <option>Coffee</option>
           <option>Snacks</option>

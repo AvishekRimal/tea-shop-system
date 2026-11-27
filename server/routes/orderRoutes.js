@@ -172,7 +172,10 @@ router.post('/', async (req, res) => {
     );
 
     // Look up menu items to split Kitchen vs Ready-Made (counter/reception) items
-    const menuIds = items.map(it => it.menuItem).filter(Boolean);
+    const extractMenuId = (menuRef) =>
+      menuRef && typeof menuRef === 'object' ? menuRef._id?.toString() : menuRef?.toString();
+
+    const menuIds = items.map(it => extractMenuId(it.menuItem)).filter(Boolean);
     const menuDocs = await Menu.find({ _id: { $in: menuIds } });
     const menuMap = new Map(menuDocs.map(doc => [doc._id.toString(), doc]));
 
@@ -180,10 +183,12 @@ router.post('/', async (req, res) => {
     const readyMadeItems = [];
 
     for (const it of items) {
-      const menuDoc = menuMap.get(it.menuItem?.toString());
-      const resolvedType = menuDoc?.itemType === 'Ready-Made' ? 'Ready-Made' : 'Kitchen';
+      const menuId = extractMenuId(it.menuItem);
+      const menuDoc = menuId ? menuMap.get(menuId) : null;
+      const effectiveType = menuDoc ? menuDoc.itemType : it.itemType;
+      const resolvedType = effectiveType === 'Ready-Made' ? 'Ready-Made' : 'Kitchen';
       const normalizedItem = {
-        menuItem: it.menuItem,
+        menuItem: menuId || it.menuItem,
         name: it.name || menuDoc?.name,
         price: Number(it.price ?? menuDoc?.price ?? 0),
         quantity: Number(it.quantity || 1),
@@ -307,7 +312,9 @@ router.put('/:id/status', protect, adminOnly, async (req, res) => {
       req.params.id,
       { status },
       { new: true }
-    ).populate('tableId');
+    )
+      .populate('tableId', 'name')
+      .populate('items.menuItem', 'name estimatedCookingTime itemType');
     if (!order) return res.status(404).json({ message: 'Order not found' });
     req.io.emit('order_status_update', order);
     res.json(order);
@@ -326,7 +333,9 @@ router.put('/:id/serve', protect, async (req, res) => {
       req.params.id,
       { status: 'Served' },
       { new: true }
-    ).populate('tableId');
+    )
+      .populate('tableId', 'name')
+      .populate('items.menuItem', 'name estimatedCookingTime itemType');
     if (!order) return res.status(404).json({ message: 'Order not found' });
     req.io.emit('order_status_update', order);
     res.json(order);
@@ -350,7 +359,7 @@ router.get('/active-by-table', protect, async (req, res) => {
     const orders = await Order.find({ visitId: { $in: visitIds } })
       .sort({ createdAt: -1 })
       .populate('tableId', 'name status')
-      .populate('items.menuItem', 'name price category');
+      .populate('items.menuItem', 'name price category itemType');
 
     const grouped = {};
     for (const visit of activeVisits) {
@@ -393,7 +402,7 @@ router.get('/table/:tableId/active', async (req, res) => {
     }
     const orders = await Order.find({ visitId: visit._id })
       .sort({ createdAt: -1 })
-      .populate('items.menuItem', 'name price category');
+      .populate('items.menuItem', 'name price category itemType');
     const totalAmount = orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
     const totalItems = orders.reduce(
       (sum, o) => sum + (o.items || []).reduce((iSum, it) => iSum + (it.quantity || 0), 0),

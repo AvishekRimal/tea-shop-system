@@ -32,6 +32,7 @@ export default function CustomerMenu() {
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderPlaced, setOrderPlaced] = useState(false);
+  const [lastOrderTypes, setLastOrderTypes] = useState({ hasKitchen: false, hasReadyMade: false });
 
   // ===============================
   // FETCH TABLE, MENU & ACTIVE ORDERS
@@ -158,10 +159,19 @@ export default function CustomerMenu() {
     if (getCartCount() === 0) return;
     setIsSubmitting(true);
 
-    const orderItems = Object.entries(cart).map(([itemId, quantity]) => {
-      const item = menu.find(i => i._id === itemId);
-      return { menuItem: itemId, name: item.name, price: item.price, quantity };
-    });
+    const orderItems = Object.entries(cart)
+      .map(([itemId, quantity]) => {
+        const item = menu.find(i => i._id === itemId);
+        if (!item) return null;
+        return {
+          menuItem: itemId,
+          name: item.name,
+          price: item.price,
+          quantity,
+          itemType: item.itemType
+        };
+      })
+      .filter(Boolean);
 
     try {
       const res = await api.post('/orders', {
@@ -187,6 +197,12 @@ export default function CustomerMenu() {
           return [...fresh, ...prev];
         });
       }
+
+      const hasReadyMade = createdOrders.some(o => o?.orderType === 'Ready-Made') ||
+        orderItems.some(it => it.itemType === 'Ready-Made');
+      const hasKitchen = createdOrders.some(o => o?.orderType !== 'Ready-Made') ||
+        orderItems.some(it => it.itemType !== 'Ready-Made');
+      setLastOrderTypes({ hasKitchen, hasReadyMade });
 
       setOrderPlaced(true);
       setCart({}); // Reset current cart
@@ -265,7 +281,19 @@ export default function CustomerMenu() {
         <FiCheckCircle className="text-emerald-500 text-7xl mb-5 animate-bounce" />
         <h1 className="text-3xl font-bold text-slate-800">Order Placed Successfully!</h1>
         <p className="text-slate-500 mt-2 max-w-md">
-          The kitchen has received your order for <strong>Table {table?.name}</strong>. Your items are being prepared.
+          {lastOrderTypes.hasKitchen && lastOrderTypes.hasReadyMade ? (
+            <>
+              Your kitchen items for <strong>Table {table?.name}</strong> are being prepared, and your ready-made items will be served from the counter shortly.
+            </>
+          ) : lastOrderTypes.hasReadyMade && !lastOrderTypes.hasKitchen ? (
+            <>
+              Your ready-made order for <strong>Table {table?.name}</strong> is ready at the counter. A waiter will bring it to you shortly.
+            </>
+          ) : (
+            <>
+              The kitchen has received your order for <strong>Table {table?.name}</strong>. Your items are being prepared.
+            </>
+          )}
         </p>
 
         <div className="mt-8 flex flex-col sm:flex-row gap-4 w-full max-w-sm">
@@ -362,19 +390,30 @@ export default function CustomerMenu() {
                         <span className="text-xs font-semibold text-slate-500">
                           Order #{idx + 1} • {new Date(ord.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
-                        <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                            ord.status === 'Served'
-                              ? 'bg-purple-100 text-purple-700'
-                              : ord.status === 'Ready'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : ord.status === 'Cooking'
-                              ? 'bg-amber-100 text-amber-700'
-                              : 'bg-blue-100 text-blue-700'
-                          }`}
-                        >
-                          {ord.status || 'Pending'}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              ord.orderType === 'Ready-Made'
+                                ? 'bg-indigo-100 text-indigo-700'
+                                : 'bg-orange-100 text-orange-700'
+                            }`}
+                          >
+                            {ord.orderType === 'Ready-Made' ? 'Counter' : 'Kitchen'}
+                          </span>
+                          <span
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                              ord.status === 'Served'
+                                ? 'bg-purple-100 text-purple-700'
+                                : ord.status === 'Ready'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : ord.status === 'Cooking'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-blue-100 text-blue-700'
+                            }`}
+                          >
+                            {ord.status || 'Pending'}
+                          </span>
+                        </div>
                       </div>
                       <div className="space-y-1">
                         {ord.items?.map((it, i) => (
