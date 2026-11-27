@@ -149,6 +149,21 @@ router.post('/', async (req, res) => {
   try {
     const { tableId, items, totalAmount } = req.body;
 
+    if (!tableId || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: 'Table ID and at least one item are required.' });
+    }
+
+    const table = await Table.findById(tableId);
+    if (!table) {
+      return res.status(404).json({ message: 'Table not found.' });
+    }
+
+    if (table.status === 'Blocked' || table.status === 'Dirty') {
+      return res.status(400).json({
+        message: `Cannot place order while table is ${table.status}. Please activate or clean the table first.`
+      });
+    }
+
     // A. Find or create an active visit for this table
     let visit = await Visit.findOneAndUpdate(
       { tableId: tableId, isActive: true },
@@ -259,6 +274,51 @@ router.put('/:id/serve', protect, async (req, res) => {
   }
 });
 
+// @route   GET /api/orders/active-by-table
+// @desc    Get all active visits and their orders grouped by tableId (for Waiter/Admin)
+// @access  Protected (Admin/Waiter)
+router.get('/active-by-table', protect, async (req, res) => {
+  try {
+    const activeVisits = await Visit.find({ isActive: true });
+    if (activeVisits.length === 0) {
+      return res.json({});
+    }
+
+    const visitIds = activeVisits.map((v) => v._id);
+    const orders = await Order.find({ visitId: { $in: visitIds } })
+      .sort({ createdAt: -1 })
+      .populate('tableId', 'name status')
+      .populate('items.menuItem', 'name price category');
+
+    const grouped = {};
+    for (const visit of activeVisits) {
+      const tId = visit.tableId.toString();
+      grouped[tId] = {
+        visit,
+        orders: [],
+        totalAmount: 0,
+        totalItems: 0
+      };
+    }
+
+    for (const order of orders) {
+      const tId = (order.tableId?._id || order.tableId)?.toString();
+      if (!tId || !grouped[tId]) continue;
+      grouped[tId].orders.push(order);
+      grouped[tId].totalAmount += order.totalAmount || 0;
+      grouped[tId].totalItems += (order.items || []).reduce(
+        (sum, item) => sum + (item.quantity || 0),
+        0
+      );
+    }
+
+    res.json(grouped);
+  } catch (err) {
+    console.error('Fetch active orders by table error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // @route   GET /api/orders/table/:tableId/active
 // @desc    Get active visit orders for a table (public for customer table view)
 // @access  Public
@@ -267,12 +327,17 @@ router.get('/table/:tableId/active', async (req, res) => {
     const { tableId } = req.params;
     const visit = await Visit.findOne({ tableId, isActive: true });
     if (!visit) {
-      return res.json({ visit: null, orders: [] });
+      return res.json({ visit: null, orders: [], totalAmount: 0, totalItems: 0 });
     }
     const orders = await Order.find({ visitId: visit._id })
       .sort({ createdAt: -1 })
-      .populate('items.menuItem', 'name price');
-    res.json({ visit, orders });
+      .populate('items.menuItem', 'name price category');
+    const totalAmount = orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+    const totalItems = orders.reduce(
+      (sum, o) => sum + (o.items || []).reduce((iSum, it) => iSum + (it.quantity || 0), 0),
+      0
+    );
+    res.json({ visit, orders, totalAmount, totalItems });
   } catch (err) {
     console.error('Fetch table active orders error:', err);
     res.status(500).json({ error: err.message });

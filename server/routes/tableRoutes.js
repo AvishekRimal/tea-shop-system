@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const Table = require('../models/Table');
+const Visit = require('../models/Visit');
 const protect = require('../middleware/authMiddleware');
 const { adminOnly } = require('../middleware/roleMiddleware');
 
@@ -53,6 +54,14 @@ router.put('/:id', protect, async (req, res) => {
     );
 
     if (!table) return res.status(404).json({ message: 'Table not found' });
+
+    // Ensure a newly cleaned table has no leftover active visits from unbilled sessions
+    if (updateData.status === 'Clean') {
+      await Visit.updateMany(
+        { tableId: table._id, isActive: true },
+        { $set: { isActive: false } }
+      );
+    }
 
     if (updateData.status && req.io) {
       req.io.emit('table_status_update', {
