@@ -54,6 +54,13 @@ router.put('/:id', protect, async (req, res) => {
 
     if (!table) return res.status(404).json({ message: 'Table not found' });
 
+    if (updateData.status && req.io) {
+      req.io.emit('table_status_update', {
+        tableId: table._id,
+        status: table.status
+      });
+    }
+
     res.json(table);
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -1,229 +1,124 @@
-// 'use client';
-// import { useState, useEffect } from 'react';
-// import { useParams, useRouter } from 'next/navigation';
-// import api from '@/utils/api';
-// import { FaArrowLeft, FaShoppingCart, FaClock, FaCheckCircle } from 'react-icons/fa';
-// import { toast } from 'react-toastify';
-
-// export default function CustomerMenu() {
-//   const { id: tableId } = useParams(); // Get table ID from URL
-//   const router = useRouter();
-
-//   const [menu, setMenu] = useState([]);
-//   const [table, setTable] = useState(null);
-//   const [cart, setCart] = useState({}); // Format: { itemId: quantity }
-//   const [loading, setLoading] = useState(false);
-//   const [orderPlaced, setOrderPlaced] = useState(false);
-
-//   // 1. Fetch Menu & Table Details
-//   useEffect(() => {
-//     const fetchData = async () => {
-//       try {
-//         const [menuRes, tableRes] = await Promise.all([
-//           api.get('/menu'),
-//           api.get(`/tables/${tableId}`)
-//         ]);
-//         setMenu(menuRes.data);
-//         setTable(tableRes.data);
-//       } catch (err) {
-//         console.error("Error loading data");
-//         // If table doesn't exist, go back home
-//         router.push('/');
-//       }
-//     };
-//     if (tableId) fetchData();
-//   }, [tableId, router]);
-
-//   // 2. Cart Logic
-//   const addToCart = (itemId) => {
-//     setCart(prev => ({ ...prev, [itemId]: (prev[itemId] || 0) + 1 }));
-//   };
-
-//   const removeFromCart = (itemId) => {
-//     setCart(prev => {
-//       const newQty = (prev[itemId] || 0) - 1;
-//       if (newQty <= 0) {
-//         const copy = { ...prev };
-//         delete copy[itemId];
-//         return copy;
-//       }
-//       return { ...prev, [itemId]: newQty };
-//     });
-//   };
-
-//   const getCartTotal = () => {
-//     return Object.entries(cart).reduce((total, [itemId, qty]) => {
-//       const item = menu.find(i => i._id === itemId);
-//       return total + (item ? item.price * qty : 0);
-//     }, 0);
-//   };
-
-//   const getCartCount = () => Object.values(cart).reduce((a, b) => a + b, 0);
-
-//   // 3. Place Order
-//   const handlePlaceOrder = async () => {
-//     if (getCartCount() === 0) return;
-//     setLoading(true);
-
-//     const orderItems = Object.entries(cart).map(([itemId, quantity]) => {
-//       const item = menu.find(i => i._id === itemId);
-//       return {
-//         menuItem: itemId,
-//         name: item.name,
-//         price: item.price,
-//         quantity
-//       };
-//     });
-
-//     try {
-//       await api.post('/orders', {
-//         tableId,
-//         items: orderItems,
-//         totalAmount: getCartTotal()
-//       });
-//       setOrderPlaced(true);
-//       setCart({}); // Clear cart
-//     } catch (err) {
-//       toast.error("Failed to place order. Please try again.");
-//     }
-//     setLoading(false);
-//   };
-
-//   // If Success
-//   if (orderPlaced) {
-//     return (
-//       <div className="h-screen flex flex-col items-center justify-center bg-green-50 p-6 text-center">
-//         <FaCheckCircle className="text-green-600 text-6xl mb-4" />
-//         <h1 className="text-3xl font-bold text-gray-800">Order Placed!</h1>
-//         <p className="text-gray-600 mt-2">The kitchen has received your order for {table?.name}.</p>
-//         <button 
-//           onClick={() => setOrderPlaced(false)}
-//           className="mt-8 bg-green-600 text-white px-6 py-3 rounded-full font-bold shadow-lg"
-//         >
-//           Order More Items
-//         </button>
-//       </div>
-//     );
-//   }
-
-//   return (
-//     <div className="pb-24 bg-gray-50 min-h-screen">
-//       {/* Header */}
-//       <div className="bg-white p-4 sticky top-0 z-10 shadow-sm flex items-center justify-between">
-//         <button onClick={() => router.push('/')} className="text-gray-600">
-//           <FaArrowLeft />
-//         </button>
-//         <h1 className="font-bold text-lg">{table ? table.name : 'Loading...'}</h1>
-//         <div className="w-6"></div> {/* Spacer */}
-//       </div>
-
-//       {/* Menu List */}
-//       <div className="p-4 space-y-4">
-//         {menu.map(item => (
-//           <div key={item._id} className="bg-white p-3 rounded-xl shadow-sm border flex gap-4">
-//             {/* Image */}
-//             <div className="w-24 h-24 bg-gray-200 rounded-lg overflow-hidden flex-shrink-0">
-//               <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
-//             </div>
-            
-//             {/* Info */}
-//             <div className="flex-1 flex flex-col justify-between">
-//               <div>
-//                 <h3 className="font-bold text-gray-800">{item.name}</h3>
-//                 <p className="text-xs text-gray-500 line-clamp-2">{item.description}</p>
-//               </div>
-              
-//               <div className="flex justify-between items-end mt-2">
-//                 <div>
-//                   <span className="text-sm font-bold text-black">₹{item.price}</span>
-//                   <div className="text-[10px] text-gray-400 flex items-center gap-1">
-//                     <FaClock /> {item.estimatedCookingTime}m
-//                   </div>
-//                 </div>
-
-//                 {/* Add/Remove Buttons */}
-//                 <div className="bg-gray-100 rounded-lg flex items-center">
-//                   {cart[item._id] ? (
-//                     <>
-//                       <button onClick={() => removeFromCart(item._id)} className="px-3 py-1 text-green-700 font-bold">-</button>
-//                       <span className="text-sm font-bold w-4 text-center">{cart[item._id]}</span>
-//                       <button onClick={() => addToCart(item._id)} className="px-3 py-1 text-green-700 font-bold">+</button>
-//                     </>
-//                   ) : (
-//                     <button 
-//                       onClick={() => addToCart(item._id)}
-//                       className="px-4 py-1.5 bg-green-100 text-green-700 text-xs font-bold rounded-lg uppercase"
-//                     >
-//                       ADD
-//                     </button>
-//                   )}
-//                 </div>
-//               </div>
-//             </div>
-//           </div>
-//         ))}
-//       </div>
-
-//       {/* Floating Cart Footer */}
-//       {getCartCount() > 0 && (
-//         <div className="fixed bottom-0 left-0 w-full bg-white border-t p-4 shadow-2xl z-20">
-//           <div className="flex justify-between items-center mb-3">
-//              <span className="text-gray-500 text-sm">{getCartCount()} items in cart</span>
-//              <span className="font-bold text-xl">₹{getCartTotal()}</span>
-//           </div>
-//           <button 
-//             onClick={handlePlaceOrder}
-//             disabled={loading}
-//             className="w-full bg-black text-white py-3 rounded-xl font-bold text-lg flex justify-center items-center gap-2 hover:bg-gray-800 transition"
-//           >
-//             {loading ? 'Sending...' : <>Place Order <FaShoppingCart /></>}
-//           </button>
-//         </div>
-//       )}
-//     </div>
-//   );
-// }
-
-
 'use client';
-import { useState, useEffect } from 'react';
+
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import api from '@/utils/api';
-import { FiArrowLeft, FiPlus, FiMinus, FiShoppingBag, FiCheckCircle } from 'react-icons/fi';
+import {
+  FiArrowLeft,
+  FiPlus,
+  FiMinus,
+  FiShoppingBag,
+  FiCheckCircle,
+  FiLock,
+  FiChevronDown,
+  FiChevronUp,
+  FiClock,
+  FiList
+} from 'react-icons/fi';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
+import { useSocket } from '@/context/SocketContext';
 
 export default function CustomerMenu() {
   const { id: tableId } = useParams();
   const router = useRouter();
+  const socket = useSocket();
 
   const [menu, setMenu] = useState([]);
   const [table, setTable] = useState(null);
   const [cart, setCart] = useState({}); // Format: { itemId: quantity }
+  const [activeOrders, setActiveOrders] = useState([]);
+  const [showOrderHistory, setShowOrderHistory] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderPlaced, setOrderPlaced] = useState(false);
 
-  // --- 1. Data Fetching ---
-  useEffect(() => {
-    const fetchData = async () => {
-      if (!tableId) return;
-      try {
-        const [menuRes, tableRes] = await Promise.all([
-          api.get('/menu'),
-          api.get(`/tables/${tableId}`)
-        ]);
-        setMenu(menuRes.data);
-        setTable(tableRes.data);
-      } catch (err) {
-        console.error("Error loading data:", err);
-        toast.error("Could not find that table. Redirecting home.");
-        router.push('/');
+  // ===============================
+  // FETCH TABLE, MENU & ACTIVE ORDERS
+  // ===============================
+  const fetchTableAndMenu = useCallback(async () => {
+    if (!tableId) return;
+    try {
+      const [menuRes, tableRes, activeOrdersRes] = await Promise.all([
+        api.get('/menu'),
+        api.get(`/tables/${tableId}`),
+        api.get(`/orders/table/${tableId}/active`).catch(() => ({ data: { orders: [] } }))
+      ]);
+
+      setMenu(menuRes.data);
+      setTable(tableRes.data);
+      setActiveOrders(activeOrdersRes.data?.orders || []);
+
+      // Store table session in localStorage
+      localStorage.setItem('customer_table_id', tableId);
+      if (tableRes.data?.name) {
+        localStorage.setItem('customer_table_name', tableRes.data.name);
       }
-    };
-    fetchData();
+    } catch (err) {
+      console.error('Error loading table data:', err);
+      toast.error('Could not find that table. Redirecting home.');
+      router.push('/');
+    } finally {
+      setLoading(false);
+    }
   }, [tableId, router]);
 
-  // --- 2. Cart Logic ---
+  useEffect(() => {
+    fetchTableAndMenu();
+  }, [fetchTableAndMenu]);
+
+  // ===============================
+  // REAL-TIME SOCKET LISTENERS
+  // ===============================
+  useEffect(() => {
+    if (!socket || !tableId) return;
+
+    // 1. Table status updates (e.g. Waiter unblocks or clears table)
+    const handleTableStatusUpdate = ({ tableId: updatedId, status }) => {
+      if (updatedId === tableId) {
+        setTable(prev => (prev ? { ...prev, status } : null));
+
+        if (status === 'Clean') {
+          toast.success('Table has been activated by waiter! You can now order.');
+        } else if (status === 'Dirty' || status === 'Blocked') {
+          localStorage.removeItem('customer_table_id');
+          localStorage.removeItem('customer_table_name');
+          toast.info('This table session has ended.');
+        }
+      }
+    };
+
+    // 2. Order status updates (e.g. Cooking, Ready, Served)
+    const handleOrderStatusUpdate = (updatedOrder) => {
+      setActiveOrders(prev =>
+        prev.map(ord => (ord._id === updatedOrder._id ? { ...ord, status: updatedOrder.status } : ord))
+      );
+    };
+
+    // 3. New order placed for this table
+    const handleNewOrder = (newOrder) => {
+      if (newOrder.tableId?._id === tableId || newOrder.tableId === tableId) {
+        setActiveOrders(prev => {
+          if (prev.some(o => o._id === newOrder._id)) return prev;
+          return [newOrder, ...prev];
+        });
+      }
+    };
+
+    socket.on('table_status_update', handleTableStatusUpdate);
+    socket.on('order_status_update', handleOrderStatusUpdate);
+    socket.on('new_order', handleNewOrder);
+
+    return () => {
+      socket.off('table_status_update', handleTableStatusUpdate);
+      socket.off('order_status_update', handleOrderStatusUpdate);
+      socket.off('new_order', handleNewOrder);
+    };
+  }, [socket, tableId]);
+
+  // ===============================
+  // CART LOGIC
+  // ===============================
   const addToCart = (itemId) => {
     setCart(prev => ({ ...prev, [itemId]: (prev[itemId] || 0) + 1 }));
   };
@@ -240,7 +135,8 @@ export default function CustomerMenu() {
     });
   };
 
-  const getCartCount = () => Object.values(cart).reduce((total, quantity) => total + quantity, 0);
+  const getCartCount = () =>
+    Object.values(cart).reduce((total, quantity) => total + quantity, 0);
 
   const getCartTotal = () => {
     return Object.entries(cart).reduce((total, [itemId, quantity]) => {
@@ -249,7 +145,15 @@ export default function CustomerMenu() {
     }, 0);
   };
 
-  // --- 3. Order Placement ---
+  // Grand total of already placed orders in this visit
+  const totalOfActiveOrders = activeOrders.reduce(
+    (sum, ord) => sum + (ord.totalAmount || 0),
+    0
+  );
+
+  // ===============================
+  // PLACE ORDER
+  // ===============================
   const handlePlaceOrder = async () => {
     if (getCartCount() === 0) return;
     setIsSubmitting(true);
@@ -260,89 +164,277 @@ export default function CustomerMenu() {
     });
 
     try {
-      await api.post('/orders', {
+      const res = await api.post('/orders', {
         tableId,
         items: orderItems,
         totalAmount: getCartTotal()
       });
+
+      // Keep active table in localStorage
+      localStorage.setItem('customer_table_id', tableId);
+      if (table?.name) localStorage.setItem('customer_table_name', table.name);
+
+      // Append new order to activeOrders list
+      if (res.data) {
+        setActiveOrders(prev => [res.data, ...prev]);
+      }
+
       setOrderPlaced(true);
-      setCart({}); // Reset cart on success
+      setCart({}); // Reset current cart
     } catch (err) {
-      toast.error("Failed to place order. Please try again.");
+      toast.error('Failed to place order. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // --- RENDER LOGIC ---
+  // ===============================
+  // RENDER STATES
+  // ===============================
 
-  if (orderPlaced) {
+  if (loading) {
     return (
-      <div className="h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
-        <FiCheckCircle className="text-blue-600 text-7xl mb-5" />
-        <h1 className="text-3xl font-bold text-slate-800">Order Placed Successfully!</h1>
-        <p className="text-slate-500 mt-2 max-w-sm">
-          The kitchen has received your order for {table?.name}. Your items are being prepared.
+      <div className="flex justify-center items-center h-screen bg-slate-50">
+        <div className="flex flex-col items-center gap-4">
+          <svg className="animate-spin h-8 w-8 text-slate-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+          </svg>
+          <span className="text-lg text-slate-500">Loading Menu...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // 🔒 IF TABLE IS BLOCKED BY WAITER
+  if (table?.status === 'Blocked') {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-20 h-20 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center text-4xl mb-6 shadow-sm animate-pulse">
+          <FiLock />
+        </div>
+        <h1 className="text-3xl font-bold text-slate-800">
+          Table {table.name} is Locked
+        </h1>
+        <p className="text-slate-500 mt-3 max-w-md">
+          Please ask your waiter to activate this table. This page will unlock automatically once activated.
         </p>
         <button
-          onClick={() => setOrderPlaced(false)}
-          className="mt-8 bg-slate-800 text-white px-8 py-3 rounded-lg font-semibold shadow-sm hover:bg-slate-700 transition-colors"
+          onClick={() => router.push('/')}
+          className="mt-8 bg-slate-200 hover:bg-slate-300 text-slate-700 px-6 py-2.5 rounded-xl font-semibold transition"
         >
-          Place Another Order
+          Select Another Table
         </button>
       </div>
     );
   }
 
+  // 🔒 IF TABLE IS DIRTY / BEING CLEANED
+  if (table?.status === 'Dirty') {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="text-2xl font-bold text-slate-800">
+          Table {table.name} is Being Cleaned
+        </h1>
+        <p className="text-slate-500 mt-2 max-w-md">
+          This table was recently vacated and is being prepped. Please ask a staff member or choose another table.
+        </p>
+        <button
+          onClick={() => router.push('/')}
+          className="mt-6 bg-blue-600 text-white px-6 py-2.5 rounded-xl font-semibold hover:bg-blue-700 transition"
+        >
+          Back to Tables
+        </button>
+      </div>
+    );
+  }
+
+  // ✅ ORDER SUCCESS SCREEN
+  if (orderPlaced) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
+        <FiCheckCircle className="text-emerald-500 text-7xl mb-5 animate-bounce" />
+        <h1 className="text-3xl font-bold text-slate-800">Order Placed Successfully!</h1>
+        <p className="text-slate-500 mt-2 max-w-md">
+          The kitchen has received your order for <strong>Table {table?.name}</strong>. Your items are being prepared.
+        </p>
+
+        <div className="mt-8 flex flex-col sm:flex-row gap-4 w-full max-w-sm">
+          <button
+            onClick={() => setOrderPlaced(false)}
+            className="flex-1 bg-slate-900 text-white py-3 px-6 rounded-xl font-semibold shadow hover:bg-slate-800 transition"
+          >
+            Add More Items
+          </button>
+          <button
+            onClick={() => router.push('/')}
+            className="flex-1 bg-slate-100 text-slate-700 py-3 px-6 rounded-xl font-semibold hover:bg-slate-200 transition"
+          >
+            Home
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // 🍽️ MENU & ORDERING INTERFACE
   return (
     <>
       <ToastContainer position="bottom-center" theme="colored" />
       <div className="bg-slate-50 min-h-screen pb-40">
         {/* Header */}
-        <header className="bg-white/80 backdrop-blur-lg p-4 sticky top-0 z-10 border-b border-slate-200 flex items-center">
-          <button onClick={() => router.push('/')} className="text-slate-600 p-2 rounded-full hover:bg-slate-100">
+        <header className="bg-white/90 backdrop-blur-md p-4 sticky top-0 z-10 border-b border-slate-200 flex items-center justify-between">
+          <button
+            onClick={() => router.push('/')}
+            className="text-slate-600 p-2 rounded-full hover:bg-slate-100 transition"
+            title="Back to tables"
+          >
             <FiArrowLeft size={20} />
           </button>
-          <h1 className="font-bold text-xl text-slate-800 text-center flex-1">
-            {table ? `Table ${table.name}` : 'Loading...'}
-          </h1>
-          <div className="w-10"></div> {/* Spacer to balance the back button */}
+
+          <div className="text-center">
+            <h1 className="font-bold text-xl text-slate-800">
+              {table ? `Table ${table.name}` : 'Loading...'}
+            </h1>
+            <span className="text-xs text-emerald-600 font-medium">
+              ● Active Dining Session
+            </span>
+          </div>
+
+          <button
+            onClick={() => setShowOrderHistory(prev => !prev)}
+            className={`p-2 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition ${
+              activeOrders.length > 0
+                ? 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                : 'text-slate-400'
+            }`}
+            title="View ongoing orders"
+          >
+            <FiList size={16} />
+            {activeOrders.length > 0 && (
+              <span className="bg-blue-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                {activeOrders.length}
+              </span>
+            )}
+          </button>
         </header>
+
+        {/* ACTIVE VISIT ORDERS BANNER / DRAWER */}
+        {activeOrders.length > 0 && (
+          <div className="max-w-7xl mx-auto px-4 mt-4">
+            <div className="bg-white border border-blue-200 rounded-2xl shadow-sm overflow-hidden">
+              <button
+                onClick={() => setShowOrderHistory(prev => !prev)}
+                className="w-full p-4 flex items-center justify-between bg-blue-50/70 hover:bg-blue-50 transition text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm">
+                    <FiClock />
+                  </div>
+                  <div>
+                    <p className="font-bold text-sm text-blue-950">
+                      Ongoing Orders for {table?.name} ({activeOrders.length})
+                    </p>
+                    <p className="text-xs text-blue-700">
+                      Already ordered ₹{totalOfActiveOrders.toFixed(2)} • Tap to view items
+                    </p>
+                  </div>
+                </div>
+                <div className="text-slate-400">
+                  {showOrderHistory ? <FiChevronUp size={20} /> : <FiChevronDown size={20} />}
+                </div>
+              </button>
+
+              {showOrderHistory && (
+                <div className="p-4 border-t border-blue-100 space-y-4 max-h-72 overflow-y-auto">
+                  {activeOrders.map((ord, idx) => (
+                    <div key={ord._id || idx} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-xs font-semibold text-slate-500">
+                          Order #{idx + 1} • {new Date(ord.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                            ord.status === 'Served'
+                              ? 'bg-purple-100 text-purple-700'
+                              : ord.status === 'Ready'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : ord.status === 'Cooking'
+                              ? 'bg-amber-100 text-amber-700'
+                              : 'bg-blue-100 text-blue-700'
+                          }`}
+                        >
+                          {ord.status || 'Pending'}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {ord.items?.map((it, i) => (
+                          <div key={i} className="flex justify-between text-xs text-slate-700">
+                            <span>{it.name} x{it.quantity}</span>
+                            <span className="font-medium">₹{(it.price * it.quantity).toFixed(2)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Menu Grid */}
         <main className="p-4 md:p-6">
           <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {menu.map(item => (
-              <div key={item._id} className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
-                <img
-                  src={item.image || 'https://via.placeholder.com/600x400'}
-                  alt={item.name}
-                  className="w-full h-70 "
-                />
+              <div
+                key={item._id}
+                className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden transition-all hover:shadow-md"
+              >
+                <div className="h-48 w-full bg-slate-100 overflow-hidden relative">
+                  <img
+                    src={item.image || 'https://via.placeholder.com/600x400'}
+                    alt={item.name}
+                    className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                  />
+                </div>
+
                 <div className="p-4 flex flex-col flex-grow">
                   <h3 className="font-bold text-lg text-slate-800">{item.name}</h3>
-                  <p className="text-sm text-slate-500 line-clamp-2 mt-1 flex-grow">{item.description}</p>
-                  
-                  <div className="flex justify-between items-center mt-4">
-                    <span className="text-md font-bold text-slate-900">NRP.{item.price.toFixed(2)}</span>
-                    
+                  <p className="text-sm text-slate-500 line-clamp-2 mt-1 flex-grow">
+                    {item.description}
+                  </p>
+
+                  <div className="flex justify-between items-center mt-4 pt-2 border-t border-slate-100">
+                    <span className="text-base font-bold text-slate-900">
+                      ₹{item.price.toFixed(2)}
+                    </span>
+
                     {/* Add/Remove Buttons */}
                     <div className="flex items-center">
                       {!cart[item._id] ? (
                         <button
                           onClick={() => addToCart(item._id)}
-                          className="px-4 py-2 bg-blue-50 text-blue-700 text-xs font-bold rounded-lg uppercase hover:bg-blue-100 transition-colors"
+                          className="px-4 py-2 bg-blue-50 text-blue-700 text-xs font-bold rounded-xl uppercase hover:bg-blue-100 transition-colors"
                         >
                           Add
                         </button>
                       ) : (
-                        <div className="flex items-center gap-2 bg-slate-100 rounded-lg p-1">
-                          <button onClick={() => removeFromCart(item._id)} className="p-1.5 text-slate-600 hover:text-blue-600">
-                            <FiMinus />
+                        <div className="flex items-center gap-2 bg-slate-100 rounded-xl p-1">
+                          <button
+                            onClick={() => removeFromCart(item._id)}
+                            className="p-1.5 text-slate-600 hover:text-blue-600 rounded-lg hover:bg-white transition"
+                          >
+                            <FiMinus size={14} />
                           </button>
-                          <span className="font-bold text-slate-800 w-5 text-center">{cart[item._id]}</span>
-                          <button onClick={() => addToCart(item._id)} className="p-1.5 text-slate-600 hover:text-blue-600">
-                            <FiPlus />
+                          <span className="font-bold text-slate-800 w-5 text-center text-sm">
+                            {cart[item._id]}
+                          </span>
+                          <button
+                            onClick={() => addToCart(item._id)}
+                            className="p-1.5 text-slate-600 hover:text-blue-600 rounded-lg hover:bg-white transition"
+                          >
+                            <FiPlus size={14} />
                           </button>
                         </div>
                       )}
@@ -356,28 +448,34 @@ export default function CustomerMenu() {
 
         {/* Floating Cart Footer */}
         {getCartCount() > 0 && (
-          <footer className="fixed bottom-0 left-0 w-full bg-white border-t border-slate-200 p-4 shadow-top z-20">
-            <div className="max-w-4xl mx-auto flex justify-between items-center">
+          <footer className="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-200 p-4 shadow-2xl z-20">
+            <div className="max-w-4xl mx-auto flex justify-between items-center gap-4">
               <div>
-                <span className="text-sm text-slate-500">{getCartCount()} item{getCartCount() > 1 && 's'}</span>
-                <p className="font-bold text-xl text-slate-900">₹{getCartTotal().toFixed(2)}</p>
+                <span className="text-xs text-slate-500">
+                  {getCartCount()} new item{getCartCount() > 1 && 's'}
+                </span>
+                <p className="font-bold text-xl text-slate-900">
+                  ₹{getCartTotal().toFixed(2)}
+                </p>
               </div>
+
               <button
                 onClick={handlePlaceOrder}
                 disabled={isSubmitting}
-                className="bg-slate-900 text-white py-3 px-6 rounded-lg font-bold text-lg flex items-center gap-2 hover:bg-slate-700 transition-colors disabled:bg-slate-400"
+                className="bg-slate-900 hover:bg-slate-800 text-white py-3 px-6 rounded-xl font-bold text-base flex items-center gap-2 transition disabled:bg-slate-400"
               >
                 {isSubmitting ? (
                   <>
-                    <svg className="animate-spin -ml-1 mr-2 h-5 w-5 text-white" xmlns="http://www.w.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    <svg className="animate-spin -ml-1 mr-2 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                     </svg>
                     Placing...
                   </>
                 ) : (
                   <>
-                    <FiShoppingBag /> Place Order
+                    <FiShoppingBag />
+                    <span>Place Order</span>
                   </>
                 )}
               </button>

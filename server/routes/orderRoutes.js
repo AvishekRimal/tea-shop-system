@@ -259,4 +259,24 @@ router.put('/:id/serve', protect, async (req, res) => {
   }
 });
 
+// @route   GET /api/orders/table/:tableId/active
+// @desc    Get active visit orders for a table (public for customer table view)
+// @access  Public
+router.get('/table/:tableId/active', async (req, res) => {
+  try {
+    const { tableId } = req.params;
+    const visit = await Visit.findOne({ tableId, isActive: true });
+    if (!visit) {
+      return res.json({ visit: null, orders: [] });
+    }
+    const orders = await Order.find({ visitId: visit._id })
+      .sort({ createdAt: -1 })
+      .populate('items.menuItem', 'name price');
+    res.json({ visit, orders });
+  } catch (err) {
+    console.error('Fetch table active orders error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
