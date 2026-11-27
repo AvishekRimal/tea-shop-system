@@ -29,11 +29,11 @@ router.post('/finalize/visit-by-table/:tableId', protect, adminOnly, async (req,
       return res.status(404).json({ message: 'No orders found for this visit. Visit closed.' });
     }
     
-    // 3. Combine all items and calculate grand total
+    // 3. Combine all items and calculate grand total (menu prices already include tax)
     const allItems = orders.flatMap(order => order.items);
     const subtotal = orders.reduce((acc, order) => acc + order.totalAmount, 0);
-    const tax = subtotal * 0.05;
-    const total = subtotal + tax;
+    const tax = 0;
+    const total = subtotal;
 
     // 4. Create ONE final bill
     const newBill = new Bill({

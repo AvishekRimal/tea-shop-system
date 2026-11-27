@@ -16,9 +16,15 @@ const OrderSchema = new mongoose.Schema({
       menuItem: { type: mongoose.Schema.Types.ObjectId, ref: 'Menu', required: true },
       name: { type: String, required: true }, // Store snapshot of name
       price: { type: Number, required: true }, // Store snapshot of price
-      quantity: { type: Number, required: true, default: 1 }
+      quantity: { type: Number, required: true, default: 1 },
+      itemType: { type: String, enum: ['Kitchen', 'Ready-Made'], default: 'Kitchen' }
     }
   ],
+  orderType: {
+    type: String,
+    enum: ['Kitchen', 'Ready-Made'],
+    default: 'Kitchen'
+  },
   totalAmount: { 
     type: Number, 
     required: true 

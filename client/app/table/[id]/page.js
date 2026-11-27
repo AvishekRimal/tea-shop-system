@@ -174,9 +174,18 @@ export default function CustomerMenu() {
       localStorage.setItem('customer_table_id', tableId);
       if (table?.name) localStorage.setItem('customer_table_name', table.name);
 
-      // Append new order to activeOrders list
-      if (res.data) {
-        setActiveOrders(prev => [res.data, ...prev]);
+      // Append newly created order(s) to activeOrders list (deduplicated with socket)
+      const createdOrders = res.data?.orders
+        ? res.data.orders
+        : res.data
+        ? [res.data]
+        : [];
+      if (createdOrders.length > 0) {
+        setActiveOrders(prev => {
+          const existingIds = new Set(prev.map(o => o._id));
+          const fresh = createdOrders.filter(o => o && !existingIds.has(o._id));
+          return [...fresh, ...prev];
+        });
       }
 
       setOrderPlaced(true);

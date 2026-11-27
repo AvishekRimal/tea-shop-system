@@ -334,41 +334,70 @@ export default function WaiterPage() {
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* READY ORDERS */}
+        {/* READY ORDERS & COUNTER PICKUP */}
         <section>
           <h2 className="text-xl font-bold flex items-center gap-2 mb-4 text-slate-800">
-            <FiBell /> Ready Orders ({readyOrders.length})
+            <FiBell /> Ready &amp; Counter Pickup ({readyOrders.length})
           </h2>
 
           {readyOrders.length ? (
-            readyOrders.map(order => (
-              <div key={order._id} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-4">
-                <div className="flex justify-between items-center mb-2">
-                  <h3 className="font-bold text-blue-600 text-lg">
-                    {order.tableId?.name}
-                  </h3>
-                  <span className="text-xs text-slate-400">
-                    {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                </div>
-
-                <ul className="text-sm my-2 space-y-1">
-                  {order.items.map((item, idx) => (
-                    <li key={item._id || idx} className="flex justify-between">
-                      <span>{item.name}</span>
-                      <strong>x{item.quantity}</strong>
-                    </li>
-                  ))}
-                </ul>
-
-                <button
-                  onClick={() => markOrderServed(order._id)}
-                  className="w-full mt-2 bg-slate-800 hover:bg-slate-900 text-white py-2 rounded-lg flex items-center justify-center gap-2 text-sm font-semibold transition"
+            readyOrders.map(order => {
+              const isReadyMade = order.orderType === 'Ready-Made';
+              return (
+                <div
+                  key={order._id}
+                  className={`bg-white p-4 rounded-xl shadow-sm border mb-4 ${
+                    isReadyMade ? 'border-indigo-300 ring-1 ring-indigo-100' : 'border-slate-200'
+                  }`}
                 >
-                  <FiCheck /> Mark Served
-                </button>
-              </div>
-            ))
+                  <div className="flex justify-between items-start gap-2 mb-2">
+                    <div>
+                      <h3 className="font-bold text-blue-600 text-lg">
+                        {order.tableId?.name}
+                      </h3>
+                      <span
+                        className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-full mt-0.5 ${
+                          isReadyMade
+                            ? 'bg-indigo-100 text-indigo-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        {isReadyMade ? 'Reception / Counter Pickup' : 'Kitchen Ready'}
+                      </span>
+                    </div>
+                    <span className="text-xs text-slate-400">
+                      {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+
+                  {isReadyMade && (
+                    <p className="text-xs text-indigo-700 bg-indigo-50 rounded-lg px-2.5 py-1.5 mb-2">
+                      Collect from reception/counter and deliver to table.
+                    </p>
+                  )}
+
+                  <ul className="text-sm my-2 space-y-1">
+                    {order.items.map((item, idx) => (
+                      <li key={item._id || idx} className="flex justify-between">
+                        <span>{item.name}</span>
+                        <strong>x{item.quantity}</strong>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <button
+                    onClick={() => markOrderServed(order._id)}
+                    className={`w-full mt-2 text-white py-2 rounded-lg flex items-center justify-center gap-2 text-sm font-semibold transition ${
+                      isReadyMade
+                        ? 'bg-indigo-600 hover:bg-indigo-700'
+                        : 'bg-slate-800 hover:bg-slate-900'
+                    }`}
+                  >
+                    <FiCheck /> Mark Served
+                  </button>
+                </div>
+              );
+            })
           ) : (
             <p className="text-slate-500 bg-white p-6 rounded-xl border border-slate-200 text-center">
               No ready orders
@@ -658,6 +687,15 @@ export default function WaiterPage() {
                                 })}
                               </span>
                               <div className="flex items-center gap-2">
+                                <span
+                                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                    ord.orderType === 'Ready-Made'
+                                      ? 'bg-indigo-100 text-indigo-700'
+                                      : 'bg-orange-100 text-orange-700'
+                                  }`}
+                                >
+                                  {ord.orderType === 'Ready-Made' ? 'Counter' : 'Kitchen'}
+                                </span>
                                 <span
                                   className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
                                     ORDER_STATUS_BADGE[ord.status] || 'bg-slate-100 text-slate-700'

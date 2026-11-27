@@ -22,14 +22,16 @@ router.post('/', protect, adminOnly, upload.single('image'), async (req, res) =>
   try {
     if (!req.file) return res.status(400).json({ message: 'Image upload failed' });
 
-    const { name, description, price, category, estimatedCookingTime } = req.body;
+    const { name, description, price, category, estimatedCookingTime, itemType } = req.body;
+    const normalizedType = itemType === 'Ready-Made' ? 'Ready-Made' : 'Kitchen';
 
     const newItem = new Menu({
       name,
       description,
       price,
       category,
-      estimatedCookingTime,
+      itemType: normalizedType,
+      estimatedCookingTime: normalizedType === 'Ready-Made' ? 0 : (estimatedCookingTime || 5),
       image: req.file.path // Cloudinary URL
     });
 
@@ -44,7 +46,7 @@ router.post('/', protect, adminOnly, upload.single('image'), async (req, res) =>
 // @desc    Update item (Admin Only) - Handles Image & Text
 router.put('/:id', protect,adminOnly, upload.single('image'), async (req, res) => {
   try {
-    const { name, description, price, category, estimatedCookingTime } = req.body;
+    const { name, description, price, category, estimatedCookingTime, itemType } = req.body;
     
     // Find the existing item
     let item = await Menu.findById(req.params.id);
@@ -52,10 +54,16 @@ router.put('/:id', protect,adminOnly, upload.single('image'), async (req, res) =
 
     // Update fields
     item.name = name || item.name;
-    item.description = description || item.description;
+    item.description = description !== undefined ? description : item.description;
     item.price = price || item.price;
     item.category = category || item.category;
-    item.estimatedCookingTime = estimatedCookingTime || item.estimatedCookingTime;
+    if (itemType === 'Kitchen' || itemType === 'Ready-Made') {
+      item.itemType = itemType;
+    }
+    item.estimatedCookingTime =
+      item.itemType === 'Ready-Made'
+        ? 0
+        : (estimatedCookingTime !== undefined ? estimatedCookingTime : item.estimatedCookingTime);
 
     // Check if a NEW image was uploaded
     if (req.file) {

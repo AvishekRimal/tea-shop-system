@@ -33,50 +33,90 @@ const Modal = ({ children, onClose, title }) => (
   </div>
 );
 
-const ItemForm = ({ isEdit = false, item, setItem, handleSubmit, handleFileChange, preview, loading }) => (
-  <form onSubmit={handleSubmit} className="space-y-4">
-    <div className="flex flex-col sm:flex-row gap-4">
-      {/* Image Uploader */}
-      <div className="sm:w-1/3">
-        <label className="block text-sm font-bold text-gray-700 mb-1">{isEdit ? 'Change Image' : 'Item Image'}</label>
-        <label className="cursor-pointer w-full h-32 bg-gray-100 border-2 border-dashed rounded-lg flex flex-col items-center justify-center text-gray-400 hover:bg-gray-200 hover:border-gray-400 transition-colors">
-          {preview ? (
-            <img src={preview} alt="Preview" className="w-full h-full object-cover rounded-lg"/>
-          ) : isEdit && item.image ? (
-            <img src={item.image} alt="Current" className="w-full h-full object-cover rounded-lg"/>
-          ) : (
-            <>
-              <FaUpload className="text-2xl mb-1"/>
-              <span className="text-xs font-semibold">Click to upload</span>
-            </>
-          )}
-          <input type="file" accept="image/*" onChange={handleFileChange} className="hidden"/>
-        </label>
-      </div>
-      {/* Basic Info */}
-      <div className="sm:w-2/3 space-y-4">
-        <input type="text" placeholder="Item Name" required className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.name} onChange={e => setItem({...item, name: e.target.value})} />
-        <input type="number" placeholder="Price (₹)" required className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.price} onChange={e => setItem({...item, price: e.target.value})} />
-      </div>
-    </div>
-    
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <select className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.category} onChange={e => setItem({...item, category: e.target.value})}>
-        <option>Tea</option><option>Coffee</option><option>Snacks</option><option>Cold Drinks</option><option>Juice</option>
-      </select>
-      <input type="number" placeholder="Est. Time (mins)" required className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.estimatedCookingTime} onChange={e => setItem({...item, estimatedCookingTime: e.target.value})} />
-    </div>
+const ItemForm = ({ isEdit = false, item, setItem, handleSubmit, handleFileChange, preview, loading }) => {
+  const itemType = item.itemType || 'Kitchen';
 
-    <textarea placeholder="Description" rows="3" className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.description} onChange={e => setItem({...item, description: e.target.value})}></textarea>
-    
-    <div className="flex justify-end gap-3 pt-4">
-      <button type="button" onClick={isEdit ? () => setItem(null) : () => setItem('close')} className="px-6 py-2 text-gray-600 font-semibold hover:bg-gray-100 rounded-lg transition-colors">Cancel</button>
-      <button type="submit" disabled={loading} className={`px-8 py-2 text-white rounded-lg font-bold transition-colors disabled:opacity-50 ${isEdit ? 'bg-blue-600 hover:bg-blue-700' : 'bg-green-600 hover:bg-green-700'}`}>
-        {loading ? 'Saving...' : (isEdit ? 'Save Changes' : 'Add Item')}
-      </button>
-    </div>
-  </form>
-);
+  const handleTypeChange = (e) => {
+    const nextType = e.target.value;
+    setItem({
+      ...item,
+      itemType: nextType,
+      estimatedCookingTime:
+        nextType === 'Ready-Made'
+          ? '0'
+          : (!item.estimatedCookingTime || item.estimatedCookingTime === '0' || item.estimatedCookingTime === 0
+              ? '5'
+              : item.estimatedCookingTime),
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="flex flex-col sm:flex-row gap-4">
+        {/* Image Uploader */}
+        <div className="sm:w-1/3">
+          <label className="block text-sm font-bold text-gray-700 mb-1">{isEdit ? 'Change Image' : 'Item Image'}</label>
+          <label className="cursor-pointer w-full h-32 bg-gray-100 border-2 border-dashed rounded-lg flex flex-col items-center justify-center text-gray-400 hover:bg-gray-200 hover:border-gray-400 transition-colors">
+            {preview ? (
+              <img src={preview} alt="Preview" className="w-full h-full object-cover rounded-lg"/>
+            ) : isEdit && item.image ? (
+              <img src={item.image} alt="Current" className="w-full h-full object-cover rounded-lg"/>
+            ) : (
+              <>
+                <FaUpload className="text-2xl mb-1"/>
+                <span className="text-xs font-semibold">Click to upload</span>
+              </>
+            )}
+            <input type="file" accept="image/*" onChange={handleFileChange} className="hidden"/>
+          </label>
+        </div>
+        {/* Basic Info */}
+        <div className="sm:w-2/3 space-y-4">
+          <input type="text" placeholder="Item Name" required className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.name} onChange={e => setItem({...item, name: e.target.value})} />
+          <input type="number" placeholder="Price (₹, tax included)" required className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.price} onChange={e => setItem({...item, price: e.target.value})} />
+        </div>
+      </div>
+
+      {/* Item Type Dropdown */}
+      <div>
+        <label className="block text-sm font-bold text-gray-700 mb-1">Item Type</label>
+        <select
+          className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500 bg-white"
+          value={itemType}
+          onChange={handleTypeChange}
+        >
+          <option value="Kitchen">Kitchen Item (Cooked in kitchen / KDS)</option>
+          <option value="Ready-Made">Ready-Made Item (Counter / Reception pickup - Waiter tab)</option>
+        </select>
+      </div>
+      
+      <div className={`grid grid-cols-1 ${itemType === 'Kitchen' ? 'sm:grid-cols-2' : ''} gap-4`}>
+        <select className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.category} onChange={e => setItem({...item, category: e.target.value})}>
+          <option>Tea</option>
+          <option>Coffee</option>
+          <option>Snacks</option>
+          <option>Cold Drinks</option>
+          <option>Juice</option>
+          <option>Beer</option>
+          <option>Cigarette</option>
+          <option>Other</option>
+        </select>
+        {itemType === 'Kitchen' && (
+          <input type="number" placeholder="Est. Time (mins)" required className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.estimatedCookingTime} onChange={e => setItem({...item, estimatedCookingTime: e.target.value})} />
+        )}
+      </div>
+
+      <textarea placeholder="Description" rows="3" className="p-3 border rounded-lg w-full focus:ring-2 focus:ring-blue-500" value={item.description} onChange={e => setItem({...item, description: e.target.value})}></textarea>
+      
+      <div className="flex justify-end gap-3 pt-4">
+        <button type="button" onClick={isEdit ? () => setItem(null) : () => setItem('close')} className="px-6 py-2 text-gray-600 font-semibold hover:bg-gray-100 rounded-lg transition-colors">Cancel</button>
+        <button type="submit" disabled={loading} className={`px-8 py-2 text-white rounded-lg font-bold transition-colors disabled:opacity-50 ${isEdit ? 'bg-blue-600 hover:bg-blue-700' : 'bg-green-600 hover:bg-green-700'}`}>
+          {loading ? 'Saving...' : (isEdit ? 'Save Changes' : 'Add Item')}
+        </button>
+      </div>
+    </form>
+  );
+};
 
 
 // --- MAIN PAGE COMPONENT ---
@@ -87,7 +127,7 @@ export default function MenuPage() {
 
   // Add Modal State
   const [showAddModal, setShowAddModal] = useState(false);
-  const [newItem, setNewItem] = useState({ name: '', price: '', category: 'Tea', description: '', estimatedCookingTime: '5' });
+  const [newItem, setNewItem] = useState({ name: '', price: '', category: 'Tea', itemType: 'Kitchen', description: '', estimatedCookingTime: '5' });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
 
@@ -125,7 +165,7 @@ export default function MenuPage() {
 
   const clearAddModal = () => {
     setShowAddModal(false);
-    setNewItem({ name: '', price: '', category: 'Tea', description: '', estimatedCookingTime: '5' });
+    setNewItem({ name: '', price: '', category: 'Tea', itemType: 'Kitchen', description: '', estimatedCookingTime: '5' });
     setImageFile(null);
     setImagePreview('');
   };
@@ -169,7 +209,7 @@ export default function MenuPage() {
   };
 
   const handleEditClick = (item) => {
-    setEditingItem(item);
+    setEditingItem({ ...item, itemType: item.itemType || 'Kitchen' });
     setShowEditModal(true);
     setEditImageFile(null);
     setEditImagePreview('');
@@ -181,7 +221,12 @@ export default function MenuPage() {
 
     setLoading(true);
     const formData = new FormData();
-    Object.keys(editingItem).forEach(key => formData.append(key, editingItem[key]));
+    formData.append('name', editingItem.name ?? '');
+    formData.append('description', editingItem.description ?? '');
+    formData.append('price', editingItem.price ?? '');
+    formData.append('category', editingItem.category ?? 'Tea');
+    formData.append('itemType', editingItem.itemType || 'Kitchen');
+    formData.append('estimatedCookingTime', editingItem.estimatedCookingTime ?? '5');
     if (editImageFile) {
       formData.append('image', editImageFile);
     }
@@ -222,6 +267,15 @@ export default function MenuPage() {
               <div key={item._id} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden group transition-all duration-300 hover:shadow-xl hover:border-green-400 transform hover:-translate-y-1">
                 <div className="relative">
                   <img src={item.image} alt={item.name} className="w-full h-48 object-cover" />
+                  <span
+                    className={`absolute top-3 left-3 text-[11px] font-bold px-2.5 py-1 rounded-full shadow-sm ${
+                      item.itemType === 'Ready-Made'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-orange-500 text-white'
+                    }`}
+                  >
+                    {item.itemType === 'Ready-Made' ? 'Ready-Made' : 'Kitchen'}
+                  </span>
                   <div className="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                     <button onClick={() => handleEditClick(item)} className="bg-white/80 backdrop-blur-sm p-2 rounded-full text-blue-600 hover:bg-blue-100 transition-colors" aria-label="Edit"><FaEdit /></button>
                     <button onClick={() => handleDeleteClick(item._id)} className="bg-white/80 backdrop-blur-sm p-2 rounded-full text-red-600 hover:bg-red-100 transition-colors" aria-label="Delete"><FaTrash /></button>
@@ -237,7 +291,7 @@ export default function MenuPage() {
                   <p className="text-gray-500 text-sm mt-2 h-10 overflow-hidden">{item.description}</p>
                   <div className="flex justify-between items-center mt-4 pt-4 border-t border-gray-100">
                     <span className="text-xs text-gray-400 font-semibold flex items-center gap-1.5">
-                      <FaClock /> {item.estimatedCookingTime} mins
+                      <FaClock /> {item.itemType === 'Ready-Made' ? 'Counter pickup' : `${item.estimatedCookingTime} mins`}
                     </span>
                     <span className="text-xs font-semibold px-2 py-1 bg-gray-100 text-gray-600 rounded-full">{item.category}</span>
                   </div>
@@ -246,10 +300,13 @@ export default function MenuPage() {
             ))}
           </div>
         </div>
-        
+
         {/* Add Item Modal */}
         {showAddModal && (
-          <Modal onClose={clearAddModal} title="Add New Menu Item">
+          <Modal
+            onClose={clearAddModal}
+            title="Add New Menu Item"
+          >
             <ItemForm 
               item={newItem}
               setItem={(val) => val === 'close' ? clearAddModal() : setNewItem(val)}

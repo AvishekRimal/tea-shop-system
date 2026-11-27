@@ -171,20 +171,68 @@ router.post('/', async (req, res) => {
       { upsert: true, new: true, runValidators: true }
     );
 
-    // B. Create the new order record
-    const newOrder = new Order({
-      tableId,
-      visitId: visit._id,
-      items,
-      totalAmount
-    });
-    const savedOrder = await newOrder.save();
+    // Look up menu items to split Kitchen vs Ready-Made (counter/reception) items
+    const menuIds = items.map(it => it.menuItem).filter(Boolean);
+    const menuDocs = await Menu.find({ _id: { $in: menuIds } });
+    const menuMap = new Map(menuDocs.map(doc => [doc._id.toString(), doc]));
 
-    // C. Populate details for the real-time update
-    const populatedOrder = await savedOrder.populate([
-      { path: 'tableId', select: 'name' },
-      { path: 'items.menuItem', select: 'name estimatedCookingTime' }
-    ]);
+    const kitchenItems = [];
+    const readyMadeItems = [];
+
+    for (const it of items) {
+      const menuDoc = menuMap.get(it.menuItem?.toString());
+      const resolvedType = menuDoc?.itemType === 'Ready-Made' ? 'Ready-Made' : 'Kitchen';
+      const normalizedItem = {
+        menuItem: it.menuItem,
+        name: it.name || menuDoc?.name,
+        price: Number(it.price ?? menuDoc?.price ?? 0),
+        quantity: Number(it.quantity || 1),
+        itemType: resolvedType
+      };
+      if (resolvedType === 'Ready-Made') {
+        readyMadeItems.push(normalizedItem);
+      } else {
+        kitchenItems.push(normalizedItem);
+      }
+    }
+
+    const orderGroups = [];
+    if (kitchenItems.length > 0) {
+      const kitchenTotal = kitchenItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      orderGroups.push({
+        items: kitchenItems,
+        orderType: 'Kitchen',
+        status: 'Pending',
+        totalAmount: readyMadeItems.length === 0 && totalAmount != null ? totalAmount : kitchenTotal
+      });
+    }
+    if (readyMadeItems.length > 0) {
+      const readyTotal = readyMadeItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      orderGroups.push({
+        items: readyMadeItems,
+        orderType: 'Ready-Made',
+        status: 'Ready',
+        totalAmount: kitchenItems.length === 0 && totalAmount != null ? totalAmount : readyTotal
+      });
+    }
+
+    const createdOrders = [];
+    for (const group of orderGroups) {
+      const newOrder = new Order({
+        tableId,
+        visitId: visit._id,
+        items: group.items,
+        orderType: group.orderType,
+        status: group.status,
+        totalAmount: group.totalAmount
+      });
+      const savedOrder = await newOrder.save();
+      const populatedOrder = await savedOrder.populate([
+        { path: 'tableId', select: 'name' },
+        { path: 'items.menuItem', select: 'name estimatedCookingTime itemType' }
+      ]);
+      createdOrders.push(populatedOrder);
+    }
 
     // D. Update table status and get the updated document back
     const updatedTable = await Table.findByIdAndUpdate(
@@ -193,10 +241,12 @@ router.post('/', async (req, res) => {
       { new: true } // This option returns the modified document
     );
 
-    // E. Notify the kitchen of the NEW ORDER
-    req.io.emit('new_order', populatedOrder);
+    // E. Notify clients (KDS & Waiter) for each created order
+    for (const ord of createdOrders) {
+      req.io.emit('new_order', ord);
+    }
     
-    // F. --- NEW: Notify all clients of the TABLE STATUS CHANGE ---
+    // F. Notify all clients of the TABLE STATUS CHANGE
     if (updatedTable) {
         req.io.emit('table_status_update', { 
             tableId: updatedTable._id, 
@@ -204,7 +254,10 @@ router.post('/', async (req, res) => {
         });
     }
 
-    res.status(201).json(populatedOrder);
+    if (createdOrders.length === 1) {
+      return res.status(201).json(createdOrders[0]);
+    }
+    res.status(201).json({ orders: createdOrders });
 
   } catch (err) {
     console.error('Order creation error:', err);
@@ -217,14 +270,23 @@ router.post('/', async (req, res) => {
 // @access  Protected (Admin/Waiter)
 router.get('/', protect, async (req, res) => {
   try {
-    const query = { status: { $nin: ['Completed', 'Served'] } };
+    const activeVisits = await Visit.find({ isActive: true }).select('_id');
+    const activeVisitIds = activeVisits.map(v => v._id);
+
+    const query = {
+      visitId: { $in: activeVisitIds },
+      status: { $ne: 'Completed' }
+    };
     if (req.query.status) {
       query.status = req.query.status;
+    }
+    if (req.query.orderType) {
+      query.orderType = req.query.orderType;
     }
     const orders = await Order.find(query)
       .sort({ createdAt: -1 })
       .populate('tableId', 'name')
-      .populate('items.menuItem', 'name price');
+      .populate('items.menuItem', 'name price itemType');
     res.json(orders);
   } catch (err) {
     console.error('Fetch orders error:', err);

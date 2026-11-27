@@ -4,12 +4,15 @@ import api from '@/utils/api';
 import { FaClock, FaFire, FaFileInvoiceDollar, FaCheckCircle } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { useSocket } from '@/context/SocketContext';
+import ConfirmBillModal from '@/component/admin/ConfirmBillModal';
 
 export default function LiveOrders() {
   const socket = useSocket();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [billDetails, setBillDetails] = useState(null);
+  const [confirmBillTarget, setConfirmBillTarget] = useState(null);
+  const [isGeneratingBill, setIsGeneratingBill] = useState(false);
   const [delayedOrders, setDelayedOrders] = useState(new Set());
   const [updatedOrderId, setUpdatedOrderId] = useState(null);
 
@@ -26,7 +29,8 @@ export default function LiveOrders() {
     fetchOrders();
 
     // --- CONSOLIDATED SOCKET LISTENERS ---
-    const handleNewOrder = (newOrder) => setOrders(prev => [newOrder, ...prev]);
+    const handleNewOrder = (newOrder) =>
+      setOrders(prev => (prev.some(o => o._id === newOrder._id) ? prev : [newOrder, ...prev]));
     
     const handleStatusUpdate = (updatedOrder) => {
       setOrders(prevOrders =>
@@ -72,17 +76,31 @@ export default function LiveOrders() {
     }
   };
 
-  const finalizeTableBill = async (tableId) => {
-    if (!confirm("Generate final bill for this table?")) return;
+  const requestFinalizeTableBill = (tableId, tableData) => {
+    const totalAmount = tableData.orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+    setConfirmBillTarget({
+      tableId,
+      tableName: tableData.name,
+      orderCount: tableData.orders.length,
+      totalAmount
+    });
+  };
+
+  const confirmFinalizeTableBill = async () => {
+    if (!confirmBillTarget) return;
+    setIsGeneratingBill(true);
     try {
-      const { data } = await api.post(`/billing/finalize/visit-by-table/${tableId}`);
+      const { data } = await api.post(`/billing/finalize/visit-by-table/${confirmBillTarget.tableId}`);
       setBillDetails({
         bill: data.bill,
         order: { tableId: data.table, items: data.items }
       });
-      setOrders(prev => prev.filter(o => o.tableId?._id !== tableId));
+      setOrders(prev => prev.filter(o => o.tableId?._id !== confirmBillTarget.tableId));
+      setConfirmBillTarget(null);
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to finalize bill.");
+    } finally {
+      setIsGeneratingBill(false);
     }
   };
 
@@ -129,6 +147,16 @@ export default function LiveOrders() {
     );
   };
 
+ const isReadyMadeOrder = (order) =>
+    order.orderType === 'Ready-Made' ||
+    (Array.isArray(order.items) &&
+      order.items.length > 0 &&
+      order.items.every(
+        (it) => it.itemType === 'Ready-Made' || it.menuItem?.itemType === 'Ready-Made'
+      ));
+
+ const kitchenOrders = orders.filter(o => !isReadyMadeOrder(o));
+
  const readyOrdersByTable = orders
     .filter(o => o.status === 'Ready' || o.status === 'Served')
     .reduce((acc, order) => {
@@ -146,38 +174,57 @@ export default function LiveOrders() {
       <h1 className="text-2xl font-bold text-gray-800 mb-6">Kitchen Display System (KDS)</h1>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="bg-gray-50 p-4 rounded-2xl min-h-[500px]">
-          <h2 className="text-red-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></span> Pending ({orders.filter(o => o.status === 'Pending').length})</h2>
-          {orders.filter(o => o.status === 'Pending').map(renderOrderCard)}
+          <h2 className="text-red-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></span> Pending ({kitchenOrders.filter(o => o.status === 'Pending').length})</h2>
+          {kitchenOrders.filter(o => o.status === 'Pending').map(renderOrderCard)}
         </div>
         <div className="bg-gray-50 p-4 rounded-2xl min-h-[500px]">
-          <h2 className="text-yellow-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-yellow-500 rounded-full"></span> Cooking ({orders.filter(o => o.status === 'Cooking').length})</h2>
-          {orders.filter(o => o.status === 'Cooking').map(renderOrderCard)}
+          <h2 className="text-yellow-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-yellow-500 rounded-full"></span> Cooking ({kitchenOrders.filter(o => o.status === 'Cooking').length})</h2>
+          {kitchenOrders.filter(o => o.status === 'Cooking').map(renderOrderCard)}
         </div>
         <div className="bg-gray-50 p-4 rounded-2xl min-h-[500px]">
-          <h2 className="text-green-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-green-500 rounded-full"></span> Ready ({orders.filter(o => o.status === 'Ready').length})</h2>
-          {orders.filter(o => o.status === 'Ready').map(renderOrderCard)}
+          <h2 className="text-green-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-green-500 rounded-full"></span> Ready ({kitchenOrders.filter(o => o.status === 'Ready').length})</h2>
+          {kitchenOrders.filter(o => o.status === 'Ready').map(renderOrderCard)}
         </div>
         <div className="bg-gray-50 p-4 rounded-2xl min-h-[500px]">
-          <h2 className="text-purple-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-purple-500 rounded-full"></span> Served ({orders.filter(o => o.status === 'Served').length})</h2>
-          {orders.filter(o => o.status === 'Served').map(renderOrderCard)}
+          <h2 className="text-purple-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-purple-500 rounded-full"></span> Served ({kitchenOrders.filter(o => o.status === 'Served').length})</h2>
+          {kitchenOrders.filter(o => o.status === 'Served').map(renderOrderCard)}
         </div>
       </div>
       <div className="mt-8">
         <h2 className="text-xl font-bold text-gray-800 mb-4">Ready for Billing</h2>
         <div className="bg-white p-4 rounded-xl shadow-sm border">
           {Object.keys(readyOrdersByTable).length > 0 ? (
-            Object.entries(readyOrdersByTable).map(([tableId, data]) => (
-              <div key={tableId} className="flex justify-between items-center p-3 border-b last:border-b-0">
-                <div>
-                  <p className="font-bold text-lg">{data.name}</p>
-                  <p className="text-xs text-gray-500">{data.orders.length} ready order(s)</p>
+            Object.entries(readyOrdersByTable).map(([tableId, data]) => {
+              const tableTotal = data.orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+              return (
+                <div key={tableId} className="flex justify-between items-center p-3 border-b last:border-b-0">
+                  <div>
+                    <p className="font-bold text-lg">{data.name}</p>
+                    <p className="text-xs text-gray-500">
+                      {data.orders.length} ready/served order(s) &bull; Total ₹{tableTotal.toFixed(2)}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => requestFinalizeTableBill(tableId, data)}
+                    className="bg-green-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-green-700 flex items-center gap-2"
+                  >
+                    <FaFileInvoiceDollar /> Generate Final Bill
+                  </button>
                 </div>
-                <button onClick={() => finalizeTableBill(tableId)} className="bg-green-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-green-700 flex items-center gap-2"><FaFileInvoiceDollar /> Generate Final Bill</button>
-              </div>
-            ))
+              );
+            })
           ) : ( <p className="text-center text-gray-500 py-4">No tables are ready for billing.</p> )}
         </div>
       </div>
+      <ConfirmBillModal
+        isOpen={Boolean(confirmBillTarget)}
+        tableName={confirmBillTarget?.tableName}
+        orderCount={confirmBillTarget?.orderCount}
+        totalAmount={confirmBillTarget?.totalAmount || 0}
+        isProcessing={isGeneratingBill}
+        onCancel={() => !isGeneratingBill && setConfirmBillTarget(null)}
+        onConfirm={confirmFinalizeTableBill}
+      />
       {billDetails && (
         <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50">
           <div className="bg-white p-8 rounded-lg shadow-2xl w-full max-w-sm font-mono text-sm">
@@ -192,9 +239,8 @@ export default function LiveOrders() {
             </div>
             <hr className="my-3 border-dashed" />
             <div className="space-y-2">
-              <div className="flex justify-between"><span>Subtotal:</span><span>₹{billDetails.bill.subtotal.toFixed(2)}</span></div>
-              <div className="flex justify-between"><span>Tax (5%):</span><span>₹{billDetails.bill.tax.toFixed(2)}</span></div>
-              <div className="flex justify-between font-bold text-lg mt-2 pt-2 border-t"><span>TOTAL:</span><span>₹{billDetails.bill.total.toFixed(2)}</span></div>
+              <div className="flex justify-between font-bold text-lg pt-1"><span>TOTAL:</span><span>₹{billDetails.bill.total.toFixed(2)}</span></div>
+              <p className="text-[11px] text-gray-500 text-center">All prices are inclusive of tax</p>
             </div>
             <p className="text-center text-xs mt-6">Thank you for your visit!</p>
             <div className="flex gap-4 mt-6"><button onClick={() => window.print()} className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">Print</button><button onClick={() => setBillDetails(null)} className="w-full bg-gray-200 text-gray-800 py-2 rounded-lg hover:bg-gray-300">Close</button></div>

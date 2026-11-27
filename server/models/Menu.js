@@ -21,6 +21,11 @@ const MenuSchema = new mongoose.Schema({
     type: String, 
     default: 'Tea' // e.g., 'Tea', 'Snacks', 'Cold Drinks'
   },
+  itemType: {
+    type: String,
+    enum: ['Kitchen', 'Ready-Made'],
+    default: 'Kitchen'
+  },
   estimatedCookingTime: { 
     type: Number, 
     default: 5 // Time in minutes
