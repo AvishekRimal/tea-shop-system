@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import api from '@/utils/api';
 import {
   FaTrash,
-  FaQrcode,
   FaEdit,
   FaUnlock,
   FaLock,
@@ -227,9 +226,6 @@ export default function TablesPage() {
                     <FaLock /> Block Table
                   </button>
                 )}
-                <button className="w-full mt-2 bg-gray-100 text-gray-600 py-2.5 rounded-lg flex items-center justify-center gap-2 hover:bg-gray-200 transition-colors font-semibold">
-                  <FaQrcode /> Show QR Code
-                </button>
               </div>
             </div>
           ))}
