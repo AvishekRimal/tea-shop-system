@@ -5,6 +5,71 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+// @route   GET /api/auth/setup-status
+// @desc    Check if initial Admin setup is required (no Admin account exists yet)
+router.get('/setup-status', async (req, res) => {
+  try {
+    const adminCount = await User.countDocuments({ role: 'Admin' });
+    res.json({ needsSetup: adminCount === 0 });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// @route   POST /api/auth/setup-admin
+// @desc    Create the first Admin account when no Admin exists in the database
+router.post('/setup-admin', async (req, res) => {
+  try {
+    const adminCount = await User.countDocuments({ role: 'Admin' });
+    if (adminCount > 0) {
+      return res.status(403).json({
+        message: 'An Admin account already exists. Please log in instead.'
+      });
+    }
+
+    const { name, email, phone, password } = req.body;
+    const normalizedName = name?.trim();
+    const normalizedEmail = email?.trim().toLowerCase();
+    const normalizedPhone = phone ? phone.trim() : '';
+
+    if (!normalizedName || !normalizedEmail || !password) {
+      return res.status(400).json({
+        message: 'Name, email, and password are required.'
+      });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({
+        message: 'Password must be at least 6 characters long.'
+      });
+    }
+
+    const existingUser = await User.findOne({ email: normalizedEmail });
+    if (existingUser) {
+      return res.status(400).json({ message: 'A user with this email already exists.' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    const adminUser = new User({
+      name: normalizedName,
+      email: normalizedEmail,
+      phone: normalizedPhone,
+      password: hashedPassword,
+      role: 'Admin'
+    });
+
+    await adminUser.save();
+
+    res.status(201).json({
+      message: 'Admin account created successfully.'
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // @route   POST /api/auth/register
 // @desc    Register a new Admin (Run this once via Postman to create your account)
 router.post('/register', async (req, res) => {
