@@ -17,7 +17,8 @@ import {
   FiX,
   FiSearch,
   FiList,
-  FiClock
+  FiClock,
+  FiTrash2
 } from 'react-icons/fi';
 import { useSocket } from '@/context/SocketContext';
 
@@ -161,14 +162,27 @@ export default function WaiterWorkspace({ embedded = false }) {
       fetchInitialData();
     };
 
+    const handleOrderUpdated = () => {
+      fetchInitialData();
+    };
+
+    const handleOrderCancelled = ({ orderId }) => {
+      setReadyOrders(prev => prev.filter(o => o._id !== orderId));
+      fetchInitialData();
+    };
+
     socket.on('order_status_update', handleOrderUpdate);
     socket.on('table_status_update', handleTableUpdate);
     socket.on('new_order', handleNewOrder);
+    socket.on('order_updated', handleOrderUpdated);
+    socket.on('order_cancelled', handleOrderCancelled);
 
     return () => {
       socket.off('order_status_update', handleOrderUpdate);
       socket.off('table_status_update', handleTableUpdate);
       socket.off('new_order', handleNewOrder);
+      socket.off('order_updated', handleOrderUpdated);
+      socket.off('order_cancelled', handleOrderCancelled);
     };
   }, [socket, fetchInitialData]);
 
@@ -192,6 +206,24 @@ export default function WaiterWorkspace({ embedded = false }) {
       fetchInitialData();
     } catch (err) {
       toast.error('Failed to serve order');
+    }
+  };
+
+  const canCancelOrderItem = (order) => {
+    if (!order) return false;
+    if (order.status === 'Served' || order.status === 'Completed') return false;
+    if (order.orderType === 'Ready-Made') return true;
+    return order.status === 'Pending';
+  };
+
+  const handleCancelOrderItem = async (orderId, itemId) => {
+    try {
+      await api.delete(`/orders/${orderId}/items/${itemId}`);
+      toast.success('Item removed from order');
+      fetchInitialData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Cannot cancel this item');
+      fetchInitialData();
     }
   };
 
@@ -726,15 +758,26 @@ export default function WaiterWorkspace({ embedded = false }) {
                               </div>
                             </div>
 
-                            <div className="space-y-1 text-sm text-slate-700">
+                            <div className="space-y-1.5 text-sm text-slate-700">
                               {(ord.items || []).map((it, i) => (
-                                <div key={it._id || i} className="flex justify-between">
-                                  <span>
+                                <div key={it._id || i} className="flex items-center justify-between gap-2">
+                                  <span className="truncate">
                                     {it.name} x{it.quantity}
                                   </span>
-                                  <span className="font-medium">
-                                    ₹{((it.price || 0) * (it.quantity || 0)).toFixed(2)}
-                                  </span>
+                                  <div className="flex items-center gap-2 flex-shrink-0">
+                                    <span className="font-medium">
+                                      ₹{((it.price || 0) * (it.quantity || 0)).toFixed(2)}
+                                    </span>
+                                    {canCancelOrderItem(ord) && it._id && (
+                                      <button
+                                        onClick={() => handleCancelOrderItem(ord._id, it._id)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition"
+                                        title="Remove item from order"
+                                      >
+                                        <FiTrash2 size={11} /> Remove
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               ))}
                             </div>

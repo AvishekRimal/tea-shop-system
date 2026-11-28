@@ -118,16 +118,30 @@ export default function KitchenPage() {
       }
     };
 
+    const handleOrderUpdated = (updatedOrder) => {
+      setOrders((prev) =>
+        prev.map((order) => (order._id === updatedOrder._id ? updatedOrder : order))
+      );
+    };
+
+    const handleOrderCancelled = ({ orderId }) => {
+      setOrders((prev) => prev.filter((order) => order._id !== orderId));
+    };
+
     socket.on('new_order', handleNewOrder);
     socket.on('order_status_update', handleStatusUpdate);
     socket.on('order_delayed', handleDelayedOrder);
     socket.on('table_status_update', handleTableStatusUpdate);
+    socket.on('order_updated', handleOrderUpdated);
+    socket.on('order_cancelled', handleOrderCancelled);
 
     return () => {
       socket.off('new_order', handleNewOrder);
       socket.off('order_status_update', handleStatusUpdate);
       socket.off('order_delayed', handleDelayedOrder);
       socket.off('table_status_update', handleTableStatusUpdate);
+      socket.off('order_updated', handleOrderUpdated);
+      socket.off('order_cancelled', handleOrderCancelled);
     };
   }, [socket, fetchOrders]);
 
@@ -150,6 +164,9 @@ export default function KitchenPage() {
       await api.put(`/orders/${orderId}/status`, { status: newStatus });
     } catch (err) {
       setOrders(previousOrders);
+      if (err.response?.status === 404) {
+        fetchOrders();
+      }
       toast.error(err.response?.data?.message || 'Failed to update order status');
     } finally {
       setUpdatingOrderId(null);

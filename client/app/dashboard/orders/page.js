@@ -47,14 +47,30 @@ export default function LiveOrders() {
       setDelayedOrders(prev => new Set(prev).add(orderId));
     };
 
+    const handleOrderUpdated = (updatedOrder) => {
+      setOrders(prevOrders =>
+        prevOrders.map(order =>
+          order._id === updatedOrder._id ? updatedOrder : order
+        )
+      );
+    };
+
+    const handleOrderCancelled = ({ orderId }) => {
+      setOrders(prevOrders => prevOrders.filter(order => order._id !== orderId));
+    };
+
     socket.on('new_order', handleNewOrder);
     socket.on('order_status_update', handleStatusUpdate); // This now handles Cooking, Ready, AND Served
     socket.on('order_delayed', handleDelayedOrder);
+    socket.on('order_updated', handleOrderUpdated);
+    socket.on('order_cancelled', handleOrderCancelled);
 
     return () => {
       socket.off('new_order', handleNewOrder);
       socket.off('order_status_update', handleStatusUpdate);
       socket.off('order_delayed', handleDelayedOrder);
+      socket.off('order_updated', handleOrderUpdated);
+      socket.off('order_cancelled', handleOrderCancelled);
     };
   }, [socket]); // Depend on socket from context
 

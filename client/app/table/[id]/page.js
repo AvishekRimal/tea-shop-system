@@ -13,7 +13,8 @@ import {
   FiChevronDown,
   FiChevronUp,
   FiClock,
-  FiList
+  FiList,
+  FiTrash2
 } from 'react-icons/fi';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -29,6 +30,8 @@ export default function CustomerMenu() {
   const [cart, setCart] = useState({}); // Format: { itemId: quantity }
   const [activeOrders, setActiveOrders] = useState([]);
   const [showOrderHistory, setShowOrderHistory] = useState(false);
+  const [showCartDetails, setShowCartDetails] = useState(false);
+  const [cancellingItemKey, setCancellingItemKey] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderPlaced, setOrderPlaced] = useState(false);
@@ -77,11 +80,14 @@ export default function CustomerMenu() {
     // 1. Table status updates (e.g. Waiter unblocks or clears table)
     const handleTableStatusUpdate = ({ tableId: updatedId, status }) => {
       if (updatedId === tableId) {
-        setTable(prev => (prev ? { ...prev, status } : null));
+        setTable(prev => {
+          if (status === 'Clean' && (prev?.status === 'Blocked' || prev?.status === 'Dirty')) {
+            toast.success('Table has been activated by waiter! You can now order.');
+          }
+          return prev ? { ...prev, status } : null;
+        });
 
-        if (status === 'Clean') {
-          toast.success('Table has been activated by waiter! You can now order.');
-        } else if (status === 'Dirty' || status === 'Blocked') {
+        if (status === 'Dirty' || status === 'Blocked') {
           localStorage.removeItem('customer_table_id');
           localStorage.removeItem('customer_table_name');
           toast.info('This table session has ended.');
@@ -91,6 +97,10 @@ export default function CustomerMenu() {
 
     // 2. Order status updates (e.g. Cooking, Ready, Served)
     const handleOrderStatusUpdate = (updatedOrder) => {
+      if (updatedOrder.status === 'Completed') {
+        setActiveOrders(prev => prev.filter(ord => ord._id !== updatedOrder._id));
+        return;
+      }
       setActiveOrders(prev =>
         prev.map(ord => (ord._id === updatedOrder._id ? { ...ord, status: updatedOrder.status } : ord))
       );
@@ -106,14 +116,35 @@ export default function CustomerMenu() {
       }
     };
 
+    // 4. Item removed from an order
+    const handleOrderUpdated = (updatedOrder) => {
+      const updatedTableId = updatedOrder.tableId?._id || updatedOrder.tableId;
+      if (updatedTableId === tableId) {
+        setActiveOrders(prev =>
+          prev.map(ord => (ord._id === updatedOrder._id ? updatedOrder : ord))
+        );
+      }
+    };
+
+    // 5. Entire order cancelled (last item removed)
+    const handleOrderCancelled = ({ orderId, tableId: cancelledTableId }) => {
+      if (!cancelledTableId || cancelledTableId === tableId) {
+        setActiveOrders(prev => prev.filter(ord => ord._id !== orderId));
+      }
+    };
+
     socket.on('table_status_update', handleTableStatusUpdate);
     socket.on('order_status_update', handleOrderStatusUpdate);
     socket.on('new_order', handleNewOrder);
+    socket.on('order_updated', handleOrderUpdated);
+    socket.on('order_cancelled', handleOrderCancelled);
 
     return () => {
       socket.off('table_status_update', handleTableStatusUpdate);
       socket.off('order_status_update', handleOrderStatusUpdate);
       socket.off('new_order', handleNewOrder);
+      socket.off('order_updated', handleOrderUpdated);
+      socket.off('order_cancelled', handleOrderCancelled);
     };
   }, [socket, tableId]);
 
@@ -134,6 +165,43 @@ export default function CustomerMenu() {
       }
       return { ...prev, [itemId]: newQuantity };
     });
+  };
+
+  const deleteFromCart = (itemId) => {
+    setCart(prev => {
+      const newCart = { ...prev };
+      delete newCart[itemId];
+      return newCart;
+    });
+  };
+
+  const canCancelOrderItem = (order) => {
+    if (!order) return false;
+    if (order.status === 'Served' || order.status === 'Completed') return false;
+    if (order.orderType === 'Ready-Made') return true;
+    return order.status === 'Pending';
+  };
+
+  const handleCancelOrderedItem = async (orderId, itemId) => {
+    if (!orderId || !itemId) return;
+    const key = `${orderId}:${itemId}`;
+    setCancellingItemKey(key);
+    try {
+      const { data } = await api.delete(`/orders/${orderId}/items/${itemId}`);
+      if (data.deleted) {
+        setActiveOrders(prev => prev.filter(ord => ord._id !== orderId));
+      } else if (data.order) {
+        setActiveOrders(prev =>
+          prev.map(ord => (ord._id === orderId ? data.order : ord))
+        );
+      }
+      toast.success('Item removed from order');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Cannot cancel this item');
+      fetchTableAndMenu();
+    } finally {
+      setCancellingItemKey(null);
+    }
   };
 
   const getCartCount = () =>
@@ -206,6 +274,7 @@ export default function CustomerMenu() {
 
       setOrderPlaced(true);
       setCart({}); // Reset current cart
+      setShowCartDetails(false);
     } catch (err) {
       toast.error('Failed to place order. Please try again.');
     } finally {
@@ -373,7 +442,7 @@ export default function CustomerMenu() {
                       Ongoing Orders for {table?.name} ({activeOrders.length})
                     </p>
                     <p className="text-xs text-blue-700">
-                      Already ordered ₹{totalOfActiveOrders.toFixed(2)} • Tap to view items
+                      Already ordered ₹{totalOfActiveOrders.toFixed(2)} • Tap to view or cancel unserved items
                     </p>
                   </div>
                 </div>
@@ -383,48 +452,76 @@ export default function CustomerMenu() {
               </button>
 
               {showOrderHistory && (
-                <div className="p-4 border-t border-blue-100 space-y-4 max-h-72 overflow-y-auto">
-                  {activeOrders.map((ord, idx) => (
-                    <div key={ord._id || idx} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-xs font-semibold text-slate-500">
-                          Order #{idx + 1} • {new Date(ord.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                              ord.orderType === 'Ready-Made'
-                                ? 'bg-indigo-100 text-indigo-700'
-                                : 'bg-orange-100 text-orange-700'
-                            }`}
-                          >
-                            {ord.orderType === 'Ready-Made' ? 'Counter' : 'Kitchen'}
+                <div className="p-4 border-t border-blue-100 space-y-4 max-h-80 overflow-y-auto">
+                  {activeOrders.map((ord, idx) => {
+                    const cancellable = canCancelOrderItem(ord);
+                    return (
+                      <div key={ord._id || idx} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                        <div className="flex justify-between items-center mb-2">
+                          <span className="text-xs font-semibold text-slate-500">
+                            Order #{idx + 1} • {new Date(ord.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
-                          <span
-                            className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                              ord.status === 'Served'
-                                ? 'bg-purple-100 text-purple-700'
-                                : ord.status === 'Ready'
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : ord.status === 'Cooking'
-                                ? 'bg-amber-100 text-amber-700'
-                                : 'bg-blue-100 text-blue-700'
-                            }`}
-                          >
-                            {ord.status || 'Pending'}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                ord.orderType === 'Ready-Made'
+                                  ? 'bg-indigo-100 text-indigo-700'
+                                  : 'bg-orange-100 text-orange-700'
+                              }`}
+                            >
+                              {ord.orderType === 'Ready-Made' ? 'Counter' : 'Kitchen'}
+                            </span>
+                            <span
+                              className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                ord.status === 'Served'
+                                  ? 'bg-purple-100 text-purple-700'
+                                  : ord.status === 'Ready'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : ord.status === 'Cooking'
+                                  ? 'bg-amber-100 text-amber-700'
+                                  : 'bg-blue-100 text-blue-700'
+                              }`}
+                            >
+                              {ord.status || 'Pending'}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          {ord.items?.map((it, i) => {
+                            const key = `${ord._id}:${it._id}`;
+                            const isCancelling = cancellingItemKey === key;
+                            return (
+                              <div key={it._id || i} className="flex items-center justify-between gap-2 text-xs text-slate-700">
+                                <span className="truncate">{it.name} x{it.quantity}</span>
+                                <div className="flex items-center gap-2 flex-shrink-0">
+                                  <span className="font-medium">₹{(it.price * it.quantity).toFixed(2)}</span>
+                                  {cancellable && it._id ? (
+                                    <button
+                                      onClick={() => handleCancelOrderedItem(ord._id, it._id)}
+                                      disabled={isCancelling}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold transition disabled:opacity-50"
+                                      title="Remove item from order"
+                                    >
+                                      <FiTrash2 size={12} />
+                                      {isCancelling ? 'Removing...' : 'Remove'}
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-400 font-medium">
+                                      {ord.status === 'Served'
+                                        ? 'Served'
+                                        : ord.orderType !== 'Ready-Made'
+                                        ? 'In Kitchen'
+                                        : ''}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
-                      <div className="space-y-1">
-                        {ord.items?.map((it, i) => (
-                          <div key={i} className="flex justify-between text-xs text-slate-700">
-                            <span>{it.name} x{it.quantity}</span>
-                            <span className="font-medium">₹{(it.price * it.quantity).toFixed(2)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -468,10 +565,11 @@ export default function CustomerMenu() {
                           Add
                         </button>
                       ) : (
-                        <div className="flex items-center gap-2 bg-slate-100 rounded-xl p-1">
+                        <div className="flex items-center gap-1.5 bg-slate-100 rounded-xl p-1">
                           <button
                             onClick={() => removeFromCart(item._id)}
                             className="p-1.5 text-slate-600 hover:text-blue-600 rounded-lg hover:bg-white transition"
+                            aria-label={`Decrease ${item.name}`}
                           >
                             <FiMinus size={14} />
                           </button>
@@ -481,8 +579,17 @@ export default function CustomerMenu() {
                           <button
                             onClick={() => addToCart(item._id)}
                             className="p-1.5 text-slate-600 hover:text-blue-600 rounded-lg hover:bg-white transition"
+                            aria-label={`Increase ${item.name}`}
                           >
                             <FiPlus size={14} />
+                          </button>
+                          <button
+                            onClick={() => deleteFromCart(item._id)}
+                            className="p-1.5 text-rose-500 hover:text-rose-700 rounded-lg hover:bg-rose-50 transition"
+                            title="Remove item"
+                            aria-label={`Remove ${item.name}`}
+                          >
+                            <FiTrash2 size={14} />
                           </button>
                         </div>
                       )}
@@ -497,21 +604,54 @@ export default function CustomerMenu() {
         {/* Floating Cart Footer */}
         {getCartCount() > 0 && (
           <footer className="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-200 p-4 shadow-2xl z-20">
-            <div className="max-w-4xl mx-auto flex justify-between items-center gap-4">
-              <div>
-                <span className="text-xs text-slate-500">
-                  {getCartCount()} new item{getCartCount() > 1 && 's'}
-                </span>
-                <p className="font-bold text-xl text-slate-900">
-                  ₹{getCartTotal().toFixed(2)}
-                </p>
-              </div>
+            <div className="max-w-4xl mx-auto">
+              {showCartDetails && (
+                <div className="mb-3 pb-3 border-b border-slate-200 max-h-48 overflow-y-auto space-y-2">
+                  {Object.entries(cart).map(([itemId, quantity]) => {
+                    const item = menu.find(i => i._id === itemId);
+                    if (!item) return null;
+                    return (
+                      <div key={itemId} className="flex items-center justify-between gap-2 text-sm">
+                        <span className="text-slate-700 font-medium truncate">
+                          {item.name} <span className="text-slate-400">x{quantity}</span>
+                        </span>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <span className="font-semibold text-slate-800">
+                            ₹{(item.price * quantity).toFixed(2)}
+                          </span>
+                          <button
+                            onClick={() => deleteFromCart(itemId)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition"
+                          >
+                            <FiTrash2 size={12} /> Remove
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
-              <button
-                onClick={handlePlaceOrder}
-                disabled={isSubmitting}
-                className="bg-slate-900 hover:bg-slate-800 text-white py-3 px-6 rounded-xl font-bold text-base flex items-center gap-2 transition disabled:bg-slate-400"
-              >
+              <div className="flex justify-between items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => setShowCartDetails(prev => !prev)}
+                  className="text-left group"
+                >
+                  <span className="text-xs text-slate-500 flex items-center gap-1 group-hover:text-blue-600 transition">
+                    {getCartCount()} new item{getCartCount() > 1 && 's'} • {showCartDetails ? 'Hide' : 'Review / Remove'}
+                    {showCartDetails ? <FiChevronDown size={13} /> : <FiChevronUp size={13} />}
+                  </span>
+                  <p className="font-bold text-xl text-slate-900">
+                    ₹{getCartTotal().toFixed(2)}
+                  </p>
+                </button>
+
+                <button
+                  onClick={handlePlaceOrder}
+                  disabled={isSubmitting}
+                  className="bg-slate-900 hover:bg-slate-800 text-white py-3 px-6 rounded-xl font-bold text-base flex items-center gap-2 transition disabled:bg-slate-400"
+                >
                 {isSubmitting ? (
                   <>
                     <svg className="animate-spin -ml-1 mr-2 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -527,6 +667,7 @@ export default function CustomerMenu() {
                   </>
                 )}
               </button>
+              </div>
             </div>
           </footer>
         )}

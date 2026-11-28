@@ -432,4 +432,81 @@ router.get('/table/:tableId/active', async (req, res) => {
   }
 });
 
+// @route   DELETE /api/orders/:orderId/items/:itemId
+// @desc    Cancel/remove an item from an order if eligible (Kitchen: Pending only; Ready-Made: before Served)
+// @access  Public (customer table) / Staff
+router.delete('/:orderId/items/:itemId', async (req, res) => {
+  try {
+    const { orderId, itemId } = req.params;
+    const order = await Order.findById(orderId).populate('items.menuItem', 'name itemType');
+
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found.' });
+    }
+
+    const targetItem = order.items.find((it) => it._id?.toString() === itemId);
+    if (!targetItem) {
+      return res.status(404).json({ message: 'Item not found in this order.' });
+    }
+
+    const isReadyMade =
+      order.orderType === 'Ready-Made' ||
+      targetItem.itemType === 'Ready-Made' ||
+      targetItem.menuItem?.itemType === 'Ready-Made';
+
+    if (order.status === 'Served' || order.status === 'Completed') {
+      return res.status(400).json({
+        message: 'Cannot cancel an item after it has been served or completed.'
+      });
+    }
+
+    if (!isReadyMade && order.status !== 'Pending') {
+      return res.status(400).json({
+        message: `Cannot cancel kitchen item because it is already ${order.status}.`
+      });
+    }
+
+    order.items = order.items.filter((it) => it._id?.toString() !== itemId);
+
+    if (order.items.length === 0) {
+      await Order.findByIdAndDelete(order._id);
+
+      const tableId = order.tableId?.toString();
+      if (req.io) {
+        req.io.emit('order_cancelled', { orderId: order._id.toString(), tableId });
+      }
+
+      return res.json({
+        deleted: true,
+        orderId: order._id,
+        message: 'Item removed and empty order cancelled.'
+      });
+    }
+
+    order.totalAmount = order.items.reduce(
+      (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+      0
+    );
+
+    const savedOrder = await order.save();
+    const populatedOrder = await savedOrder.populate([
+      { path: 'tableId', select: 'name' },
+      { path: 'items.menuItem', select: 'name price estimatedCookingTime itemType' }
+    ]);
+
+    if (req.io) {
+      req.io.emit('order_updated', populatedOrder);
+    }
+
+    return res.json({
+      deleted: false,
+      order: populatedOrder,
+      message: 'Item removed from order.'
+    });
+  } catch (err) {
+    console.error('Cancel order item error:', err);
+    res.status(500).json({ error: err.message || 'Server error while cancelling item.' });
+  }
+});
+
 module.exports = router;
