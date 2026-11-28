@@ -35,8 +35,10 @@ export const AuthProvider = ({ children }) => {
       Cookies.set('user', JSON.stringify(data.user), { expires: 1 });
 
       // Redirect based on Role
-      if (data.user.role === 'Admin') router.push('/dashboard');
-      else if (data.user.role === 'Waiter') router.push('/waiter');
+      const role = data.user?.role?.toLowerCase();
+      if (role === 'admin' || role === 'shopkeeper') router.push('/dashboard');
+      else if (role === 'waiter') router.push('/waiter');
+      else if (role === 'kitchen') router.push('/kitchen');
       
       return { success: true };
     } catch (err) {

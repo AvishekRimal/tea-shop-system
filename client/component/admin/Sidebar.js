@@ -63,8 +63,8 @@ import {
   FiLayout,
   FiCoffee,
   FiClipboard,
+  FiUsers,
   FiLogOut,
-  FiSettings, // Example for a future settings link
 } from 'react-icons/fi';
 
 const Sidebar = () => {
@@ -76,6 +76,7 @@ const Sidebar = () => {
     { name: 'Tables', href: '/dashboard/tables', icon: <FiLayout /> },
     { name: 'Menu', href: '/dashboard/menu', icon: <FiCoffee /> },
     { name: 'Orders', href: '/dashboard/orders', icon: <FiClipboard /> },
+    { name: 'Users', href: '/dashboard/users', icon: <FiUsers /> },
   ];
 
   return (
@@ -116,13 +117,21 @@ const Sidebar = () => {
       {/* Footer / User Section */}
       <div className="p-4 border-t border-slate-200">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center">
-            <span className="font-bold text-slate-600">
-              {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
-            </span>
-          </div>
-          <div className="flex-1">
-            <p className="font-semibold text-sm text-slate-800">{user?.name || 'Admin'}</p>
+          {user?.image ? (
+            <img
+              src={user.image}
+              alt={user.name || 'Admin'}
+              className="w-10 h-10 rounded-full object-cover border border-slate-200"
+            />
+          ) : (
+            <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center">
+              <span className="font-bold text-slate-600">
+                {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
+              </span>
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-sm text-slate-800 truncate">{user?.name || 'Admin'}</p>
             <p className="text-xs text-slate-500">{user?.role || 'Administrator'}</p>
           </div>
           <button

@@ -11,15 +11,17 @@ export default function WaiterLayout({ children }) {
   useEffect(() => {
     if (loading) return; // Wait until loading is complete before checking user status
 
+    const role = user?.role?.toLowerCase();
     if (!user) {
       router.push('/login'); // Not logged in
-    } else if (user.role !== 'Waiter') {
-      router.push('/dashboard'); // Not a waiter, probably an admin
+    } else if (role !== 'waiter') {
+      if (role === 'kitchen') router.push('/kitchen');
+      else router.push('/dashboard'); // Admin or Shopkeeper
     }
   }, [user, loading, router]);
 
   // Consistent, professional loading state
-  if (loading || !user || user.role !== 'Waiter') {
+  if (loading || !user || user.role?.toLowerCase() !== 'waiter') {
     return (
       <div className="h-screen bg-slate-50 flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
@@ -48,9 +50,22 @@ export default function WaiterLayout({ children }) {
 
             {/* Right Side: User Actions */}
             <div className="flex items-center gap-4">
-              <span className="text-sm text-slate-600 hidden sm:block">
-                Hello, {user.name || 'Waiter'}
-              </span>
+              <div className="flex items-center gap-2.5">
+                {user.image ? (
+                  <img
+                    src={user.image}
+                    alt={user.name || 'Waiter'}
+                    className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">
+                    {user.name ? user.name.charAt(0).toUpperCase() : 'W'}
+                  </div>
+                )}
+                <span className="text-sm text-slate-600 hidden sm:block">
+                  Hello, {user.name || 'Waiter'}
+                </span>
+              </div>
               <button
                 onClick={logout}
                 title="Logout"

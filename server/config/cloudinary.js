@@ -11,15 +11,17 @@ cloudinary.config({
 });
 
 // 2. Configure Storage
-const storage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: {
-    folder: 'tea-shop-menu', // Folder name in your Cloudinary console
-    allowed_formats: ['jpg', 'png', 'jpeg', 'webp'],
-  },
-});
+const createStorage = (folder) =>
+  new CloudinaryStorage({
+    cloudinary: cloudinary,
+    params: {
+      folder,
+      allowed_formats: ['jpg', 'png', 'jpeg', 'webp'],
+    },
+  });
 
-// 3. Initialize Multer
-const upload = multer({ storage });
+// 3. Initialize Multer uploaders
+const upload = multer({ storage: createStorage('tea-shop-menu') });
+const userUpload = multer({ storage: createStorage('tea-shop-users') });
 
-module.exports = { upload };
+module.exports = { upload, userUpload };

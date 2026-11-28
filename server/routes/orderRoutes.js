@@ -140,7 +140,7 @@ const Table = require('../models/Table');
 const Menu = require('../models/Menu');
 const Visit = require('../models/Visit');
 const protect = require('../middleware/authMiddleware');
-const { adminOnly } = require('../middleware/roleMiddleware');
+const { adminOnly, kitchenOrAdmin } = require('../middleware/roleMiddleware');
 
 // @route   POST /api/orders
 // @desc    Place a new order and link it to an active visit
@@ -292,6 +292,23 @@ router.get('/', protect, async (req, res) => {
       .sort({ createdAt: -1 })
       .populate('tableId', 'name')
       .populate('items.menuItem', 'name price itemType');
+
+    if (req.user?.role?.toLowerCase() === 'kitchen') {
+      const sanitized = orders.map((order) => {
+        const obj = order.toObject();
+        delete obj.totalAmount;
+        obj.items = (obj.items || []).map(({ price, ...rest }) => {
+          if (rest.menuItem && typeof rest.menuItem === 'object') {
+            const { price: _menuPrice, ...menuRest } = rest.menuItem;
+            return { ...rest, menuItem: menuRest };
+          }
+          return rest;
+        });
+        return obj;
+      });
+      return res.json(sanitized);
+    }
+
     res.json(orders);
   } catch (err) {
     console.error('Fetch orders error:', err);
@@ -301,8 +318,8 @@ router.get('/', protect, async (req, res) => {
 
 // @route   PUT /api/orders/:id/status
 // @desc    Update order status (Cooking -> Ready)
-// @access  ADMIN ONLY
-router.put('/:id/status', protect, adminOnly, async (req, res) => {
+// @access  KITCHEN OR ADMIN
+router.put('/:id/status', protect, kitchenOrAdmin, async (req, res) => {
   try {
     const { status } = req.body;
     if (!['Cooking', 'Ready'].includes(status)) {
