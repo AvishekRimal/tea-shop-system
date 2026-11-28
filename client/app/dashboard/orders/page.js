@@ -1,10 +1,21 @@
 'use client';
+
 import { useState, useEffect } from 'react';
 import api from '@/utils/api';
-import { FaClock, FaFire, FaFileInvoiceDollar, FaCheckCircle } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { useSocket } from '@/context/SocketContext';
 import ConfirmBillModal from '@/component/admin/ConfirmBillModal';
+import {
+  Clock,
+  Flame,
+  Receipt,
+  CheckCircle2,
+  ChefHat,
+  Printer,
+  X,
+  AlertCircle,
+  Sparkles,
+} from 'lucide-react';
 
 export default function LiveOrders() {
   const socket = useSocket();
@@ -24,43 +35,43 @@ export default function LiveOrders() {
         setLoading(false);
       } catch (err) {
         console.error(err);
+        setLoading(false);
       }
     };
     fetchOrders();
 
     // --- CONSOLIDATED SOCKET LISTENERS ---
     const handleNewOrder = (newOrder) =>
-      setOrders(prev => (prev.some(o => o._id === newOrder._id) ? prev : [newOrder, ...prev]));
-    
+      setOrders((prev) => (prev.some((o) => o._id === newOrder._id) ? prev : [newOrder, ...prev]));
+
     const handleStatusUpdate = (updatedOrder) => {
-      setOrders(prevOrders =>
-        prevOrders.map(order =>
+      setOrders((prevOrders) =>
+        prevOrders.map((order) =>
           order._id === updatedOrder._id ? updatedOrder : order
         )
       );
-      // Highlight the card that just changed state
       setUpdatedOrderId(updatedOrder._id);
       setTimeout(() => setUpdatedOrderId(null), 2000);
     };
 
     const handleDelayedOrder = ({ orderId }) => {
-      setDelayedOrders(prev => new Set(prev).add(orderId));
+      setDelayedOrders((prev) => new Set(prev).add(orderId));
     };
 
     const handleOrderUpdated = (updatedOrder) => {
-      setOrders(prevOrders =>
-        prevOrders.map(order =>
+      setOrders((prevOrders) =>
+        prevOrders.map((order) =>
           order._id === updatedOrder._id ? updatedOrder : order
         )
       );
     };
 
     const handleOrderCancelled = ({ orderId }) => {
-      setOrders(prevOrders => prevOrders.filter(order => order._id !== orderId));
+      setOrders((prevOrders) => prevOrders.filter((order) => order._id !== orderId));
     };
 
     socket.on('new_order', handleNewOrder);
-    socket.on('order_status_update', handleStatusUpdate); // This now handles Cooking, Ready, AND Served
+    socket.on('order_status_update', handleStatusUpdate);
     socket.on('order_delayed', handleDelayedOrder);
     socket.on('order_updated', handleOrderUpdated);
     socket.on('order_cancelled', handleOrderCancelled);
@@ -72,23 +83,21 @@ export default function LiveOrders() {
       socket.off('order_updated', handleOrderUpdated);
       socket.off('order_cancelled', handleOrderCancelled);
     };
-  }, [socket]); // Depend on socket from context
+  }, [socket]);
 
   const updateStatus = async (orderId, newStatus) => {
     if (newStatus !== 'Pending') {
-      setDelayedOrders(prev => {
+      setDelayedOrders((prev) => {
         const newSet = new Set(prev);
         newSet.delete(orderId);
         return newSet;
       });
     }
-    // Optimistic UI update
-    setOrders(prev => prev.map(o => (o._id === orderId ? { ...o, status: newStatus } : o)));
+    setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o)));
     try {
       await api.put(`/orders/${orderId}/status`, { status: newStatus });
     } catch (err) {
-      toast.error("Failed to update status");
-      // You might want to revert the state here on failure
+      toast.error('Failed to update status');
     }
   };
 
@@ -98,7 +107,7 @@ export default function LiveOrders() {
       tableId,
       tableName: tableData.name,
       orderCount: tableData.orders.length,
-      totalAmount
+      totalAmount,
     });
   };
 
@@ -109,70 +118,27 @@ export default function LiveOrders() {
       const { data } = await api.post(`/billing/finalize/visit-by-table/${confirmBillTarget.tableId}`);
       setBillDetails({
         bill: data.bill,
-        order: { tableId: data.table, items: data.items }
+        order: { tableId: data.table, items: data.items },
       });
-      setOrders(prev => prev.filter(o => o.tableId?._id !== confirmBillTarget.tableId));
+      setOrders((prev) => prev.filter((o) => o.tableId?._id !== confirmBillTarget.tableId));
       setConfirmBillTarget(null);
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to finalize bill.");
+      toast.error(err.response?.data?.message || 'Failed to finalize bill.');
     } finally {
       setIsGeneratingBill(false);
     }
   };
 
-  const renderOrderCard = (order) => {
-    const isDelayed = delayedOrders.has(order._id);
-    const isUpdating = updatedOrderId === order._id;
-
-    return (
-      <div 
-        key={order._id} 
-        className={`bg-white p-4 rounded-xl shadow-sm mb-4 animate-fade-in transition-all duration-300 ${
-          isDelayed ? 'border-2 border-red-500 animate-pulse' : 'border border-gray-100'
-        } ${
-          isUpdating ? 'ring-4 ring-blue-500 ring-opacity-50' : ''
-        }`}
-      >
-        <div className="flex justify-between items-start mb-3">
-          <span className="bg-black text-white text-xs font-bold px-2 py-1 rounded">{order.tableId?.name || '...'}</span>
-          <span className="text-xs text-gray-500 flex items-center gap-1"><FaClock /> {new Date(order.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-        </div>
-        <div className="space-y-2 mb-4">
-          {order.items.map((item, idx) => (
-            <div key={idx} className="flex justify-between text-sm text-gray-700">
-              <span>{item.name}</span><span className="font-bold">x{item.quantity}</span>
-            </div>
-          ))}
-        </div>
-        {/* --- UPDATED BUTTONS/BADGE SECTION --- */}
-        <div className="pt-3 border-t flex justify-between items-center">
-            <span className="font-bold text-gray-800">₹{order.totalAmount}</span>
-            <div>
-                {order.status === 'Pending' && (
-                    <button onClick={() => updateStatus(order._id, 'Cooking')} className="bg-blue-100 text-blue-700 px-3 py-1 rounded-lg text-sm font-bold hover:bg-blue-200 transition">Start Cooking</button>
-                )}
-                {order.status === 'Cooking' && (
-                    <button onClick={() => updateStatus(order._id, 'Ready')} className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-lg text-sm font-bold hover:bg-yellow-200 transition flex items-center gap-1"><FaFire /> Mark Ready</button>
-                )}
-                {order.status === 'Served' && (
-                    <span className="bg-purple-100 text-purple-700 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5"><FaCheckCircle /> Served</span>
-                )}
-            </div>
-        </div>
-      </div>
-    );
-  };
-
- const isReadyMadeItem = (it) =>
+  const isReadyMadeItem = (it) =>
     it?.itemType === 'Ready-Made' || it?.menuItem?.itemType === 'Ready-Made';
 
- const isReadyMadeOrder = (order) =>
+  const isReadyMadeOrder = (order) =>
     order.orderType === 'Ready-Made' ||
     (Array.isArray(order.items) &&
       order.items.length > 0 &&
       order.items.every(isReadyMadeItem));
 
- const kitchenOrders = orders
+  const kitchenOrders = orders
     .filter((o) => !isReadyMadeOrder(o))
     .map((o) => {
       const originalItems = Array.isArray(o.items) ? o.items : [];
@@ -186,65 +152,278 @@ export default function LiveOrders() {
     })
     .filter((o) => o.items.length > 0);
 
- const readyOrdersByTable = orders
-    .filter(o => o.status === 'Ready' || o.status === 'Served')
+  const readyOrdersByTable = orders
+    .filter((o) => o.status === 'Ready' || o.status === 'Served')
     .reduce((acc, order) => {
-        const tableId = order.tableId?._id;
-        if (!tableId) return acc;
-        if (!acc[tableId]) {
-            acc[tableId] = { name: order.tableId.name, orders: [] };
-        }
-        acc[tableId].orders.push(order);
-        return acc;
+      const tableId = order.tableId?._id;
+      if (!tableId) return acc;
+      if (!acc[tableId]) {
+        acc[tableId] = { name: order.tableId.name, orders: [] };
+      }
+      acc[tableId].orders.push(order);
+      return acc;
     }, {});
 
-  return (
-    <div>
-      <h1 className="text-2xl font-bold text-gray-800 mb-6">Kitchen Display System (KDS)</h1>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-gray-50 p-4 rounded-2xl min-h-[500px]">
-          <h2 className="text-red-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></span> Pending ({kitchenOrders.filter(o => o.status === 'Pending').length})</h2>
-          {kitchenOrders.filter(o => o.status === 'Pending').map(renderOrderCard)}
+  const renderOrderCard = (order) => {
+    const isDelayed = delayedOrders.has(order._id);
+    const isUpdating = updatedOrderId === order._id;
+
+    return (
+      <div
+        key={order._id}
+        className={`bg-white p-4 rounded-2xl shadow-xs transition-all duration-300 border ${
+          isDelayed
+            ? 'border-rose-500 ring-2 ring-rose-200 animate-pulse'
+            : 'border-slate-200/90 hover:border-slate-300 hover:shadow-sm'
+        } ${isUpdating ? 'ring-2 ring-emerald-500' : ''}`}
+      >
+        <div className="flex justify-between items-center gap-2 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="bg-slate-900 text-white text-xs font-bold px-2.5 py-1 rounded-lg truncate">
+              {order.tableId?.name || 'Table'}
+            </span>
+            {isDelayed && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">
+                <AlertCircle className="w-3 h-3" />
+                Delayed
+              </span>
+            )}
+          </div>
+          <span className="text-xs text-slate-400 font-medium inline-flex items-center gap-1 shrink-0">
+            <Clock className="w-3.5 h-3.5" />
+            {new Date(order.createdAt).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </span>
         </div>
-        <div className="bg-gray-50 p-4 rounded-2xl min-h-[500px]">
-          <h2 className="text-yellow-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-yellow-500 rounded-full"></span> Cooking ({kitchenOrders.filter(o => o.status === 'Cooking').length})</h2>
-          {kitchenOrders.filter(o => o.status === 'Cooking').map(renderOrderCard)}
+
+        <div className="space-y-1.5 mb-4 bg-slate-50/80 rounded-xl p-3 border border-slate-100">
+          {order.items.map((item, idx) => (
+            <div key={idx} className="flex justify-between items-center text-sm text-slate-700 gap-2">
+              <span className="truncate font-medium">{item.name}</span>
+              <span className="font-bold text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200 text-xs shrink-0">
+                ×{item.quantity}
+              </span>
+            </div>
+          ))}
         </div>
-        <div className="bg-gray-50 p-4 rounded-2xl min-h-[500px]">
-          <h2 className="text-green-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-green-500 rounded-full"></span> Ready ({kitchenOrders.filter(o => o.status === 'Ready').length})</h2>
-          {kitchenOrders.filter(o => o.status === 'Ready').map(renderOrderCard)}
-        </div>
-        <div className="bg-gray-50 p-4 rounded-2xl min-h-[500px]">
-          <h2 className="text-purple-600 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide"><span className="w-3 h-3 bg-purple-500 rounded-full"></span> Served ({kitchenOrders.filter(o => o.status === 'Served').length})</h2>
-          {kitchenOrders.filter(o => o.status === 'Served').map(renderOrderCard)}
+
+        <div className="pt-3 border-t border-slate-100 flex justify-between items-center gap-2">
+          <span className="font-bold text-slate-900 text-sm">
+            ₹{Number(order.totalAmount || 0).toFixed(2)}
+          </span>
+          <div>
+            {order.status === 'Pending' && (
+              <button
+                type="button"
+                onClick={() => updateStatus(order._id, 'Cooking')}
+                className="bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition shadow-xs"
+              >
+                Start Cooking
+              </button>
+            )}
+            {order.status === 'Cooking' && (
+              <button
+                type="button"
+                onClick={() => updateStatus(order._id, 'Ready')}
+                className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1 shadow-xs"
+              >
+                <Flame className="w-3.5 h-3.5" />
+                Mark Ready
+              </button>
+            )}
+            {order.status === 'Ready' && (
+              <span className="bg-emerald-100 text-emerald-800 text-xs font-semibold px-3 py-1 rounded-full inline-flex items-center gap-1">
+                <Sparkles className="w-3 h-3" />
+                Ready for Pickup
+              </span>
+            )}
+            {order.status === 'Served' && (
+              <span className="bg-violet-100 text-violet-700 text-xs font-semibold px-3 py-1 rounded-full inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Served
+              </span>
+            )}
+          </div>
         </div>
       </div>
-      <div className="mt-8">
-        <h2 className="text-xl font-bold text-gray-800 mb-4">Ready for Billing</h2>
-        <div className="bg-white p-4 rounded-xl shadow-sm border">
-          {Object.keys(readyOrdersByTable).length > 0 ? (
-            Object.entries(readyOrdersByTable).map(([tableId, data]) => {
+    );
+  };
+
+  const columns = [
+    {
+      title: 'Pending',
+      status: 'Pending',
+      dot: 'bg-rose-500 animate-pulse',
+      headerText: 'text-rose-700',
+      badge: 'bg-rose-100 text-rose-700',
+      wrapper: 'bg-rose-50/40 border-rose-200/70',
+      emptyText: 'No pending tickets',
+    },
+    {
+      title: 'Cooking',
+      status: 'Cooking',
+      dot: 'bg-amber-500',
+      headerText: 'text-amber-700',
+      badge: 'bg-amber-100 text-amber-800',
+      wrapper: 'bg-amber-50/40 border-amber-200/70',
+      emptyText: 'Nothing on the stove',
+    },
+    {
+      title: 'Ready',
+      status: 'Ready',
+      dot: 'bg-emerald-500',
+      headerText: 'text-emerald-700',
+      badge: 'bg-emerald-100 text-emerald-800',
+      wrapper: 'bg-emerald-50/40 border-emerald-200/70',
+      emptyText: 'No ready orders waiting',
+    },
+    {
+      title: 'Served',
+      status: 'Served',
+      dot: 'bg-violet-500',
+      headerText: 'text-violet-700',
+      badge: 'bg-violet-100 text-violet-700',
+      wrapper: 'bg-violet-50/40 border-violet-200/70',
+      emptyText: 'No served orders yet',
+    },
+  ];
+
+  const billingEntries = Object.entries(readyOrdersByTable);
+
+  return (
+    <div className="space-y-6 pb-8">
+      {/* Hero Header */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white p-6 sm:p-8 shadow-lg">
+        <div className="absolute -right-16 -top-16 w-60 h-60 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-xs font-semibold text-emerald-300 mb-3">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              Live KDS &amp; Billing
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              Kitchen Display &amp; Orders
+            </h1>
+            <p className="text-slate-300 text-sm mt-1">
+              Monitor live kitchen preparation stages and settle completed table bills.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 text-xs">
+              <span className="text-slate-300">Kitchen Queue</span>{' '}
+              <span className="font-bold text-white ml-1">{kitchenOrders.length}</span>
+            </div>
+            <div className="px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-xs">
+              <span className="text-emerald-200">Tables Ready to Bill</span>{' '}
+              <span className="font-bold text-emerald-300 ml-1">{billingEntries.length}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* KDS 4-Column Board */}
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        {columns.map((col) => {
+          const list = kitchenOrders.filter((o) => o.status === col.status);
+          return (
+            <div
+              key={col.status}
+              className={`rounded-2xl border p-4 min-h-[460px] flex flex-col ${col.wrapper}`}
+            >
+              <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200/70">
+                <h2 className={`font-bold text-sm uppercase tracking-wider flex items-center gap-2 ${col.headerText}`}>
+                  <span className={`w-2.5 h-2.5 rounded-full ${col.dot}`} />
+                  {col.title}
+                </h2>
+                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${col.badge}`}>
+                  {list.length}
+                </span>
+              </div>
+
+              {loading ? (
+                <div className="space-y-3">
+                  {[1, 2].map((i) => (
+                    <div key={i} className="h-32 rounded-2xl bg-white/80 animate-pulse" />
+                  ))}
+                </div>
+              ) : list.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-center p-6 rounded-xl border border-dashed border-slate-200/80 bg-white/50">
+                  <ChefHat className="w-7 h-7 text-slate-300 mb-2" />
+                  <p className="text-xs font-semibold text-slate-400">{col.emptyText}</p>
+                </div>
+              ) : (
+                <div className="space-y-3">{list.map(renderOrderCard)}</div>
+              )}
+            </div>
+          );
+        })}
+      </section>
+
+      {/* Ready for Billing */}
+      <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <span className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+                <Receipt className="w-4 h-4" />
+              </span>
+              Ready for Billing
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Finalize and print invoices for tables with Ready or Served orders.
+            </p>
+          </div>
+          <span className="text-xs font-semibold text-slate-500">
+            {billingEntries.length} {billingEntries.length === 1 ? 'table' : 'tables'} awaiting checkout
+          </span>
+        </div>
+
+        {billingEntries.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {billingEntries.map(([tableId, data]) => {
               const tableTotal = data.orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
               return (
-                <div key={tableId} className="flex justify-between items-center p-3 border-b last:border-b-0">
+                <div
+                  key={tableId}
+                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
                   <div>
-                    <p className="font-bold text-lg">{data.name}</p>
-                    <p className="text-xs text-gray-500">
-                      {data.orders.length} ready/served order(s) &bull; Total ₹{tableTotal.toFixed(2)}
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-base text-slate-900">{data.name}</span>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        {data.orders.length} order{data.orders.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-emerald-700 mt-1">
+                      Total ₹{tableTotal.toFixed(2)}
                     </p>
                   </div>
+
                   <button
+                    type="button"
                     onClick={() => requestFinalizeTableBill(tableId, data)}
-                    className="bg-green-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-green-700 flex items-center gap-2"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition shrink-0"
                   >
-                    <FaFileInvoiceDollar /> Generate Final Bill
+                    <Receipt className="w-4 h-4" />
+                    Generate Final Bill
                   </button>
                 </div>
               );
-            })
-          ) : ( <p className="text-center text-gray-500 py-4">No tables are ready for billing.</p> )}
-        </div>
-      </div>
+            })}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center">
+            <p className="text-sm font-semibold text-slate-600">No tables are ready for billing</p>
+            <p className="text-xs text-slate-400 mt-1">
+              Tables with Ready or Served orders will appear here for checkout.
+            </p>
+          </div>
+        )}
+      </section>
+
       <ConfirmBillModal
         isOpen={Boolean(confirmBillTarget)}
         tableName={confirmBillTarget?.tableName}
@@ -254,25 +433,81 @@ export default function LiveOrders() {
         onCancel={() => !isGeneratingBill && setConfirmBillTarget(null)}
         onConfirm={confirmFinalizeTableBill}
       />
+
       {billDetails && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50">
-          <div className="bg-white p-8 rounded-lg shadow-2xl w-full max-w-sm font-mono text-sm">
-            <h2 className="text-center font-bold text-2xl border-b pb-4 mb-4">TEA SHOP INVOICE</h2>
-            <div className="flex justify-between mb-2"><span>Table: {billDetails.order.tableId.name}</span><span>Date: {new Date(billDetails.bill.createdAt).toLocaleDateString()}</span></div>
-            <div className="flex justify-between mb-4"><span>Bill No: {billDetails.bill.billNumber || billDetails.bill._id.slice(-6).toUpperCase()}</span></div>
-            <hr className="my-3 border-dashed" />
-            <div className="space-y-2">
-              {billDetails.order.items.map((item, i) => (
-                <div key={i} className="flex"><span className="flex-1">{item.name} x{item.quantity}</span><span className="w-16 text-right">₹{item.price * item.quantity}</span></div>
-              ))}
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden animate-fade-in-up">
+            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-emerald-400" />
+                <span className="font-bold text-sm tracking-wide">TEA SHOP INVOICE</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBillDetails(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg transition"
+                aria-label="Close invoice"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <hr className="my-3 border-dashed" />
-            <div className="space-y-2">
-              <div className="flex justify-between font-bold text-lg pt-1"><span>TOTAL:</span><span>₹{billDetails.bill.total.toFixed(2)}</span></div>
-              <p className="text-[11px] text-gray-500 text-center">All prices are inclusive of tax</p>
+
+            <div className="p-6 font-mono text-sm">
+              <div className="flex justify-between text-xs text-slate-600 mb-1.5">
+                <span>Table: <strong className="text-slate-900">{billDetails.order.tableId.name}</strong></span>
+                <span>{new Date(billDetails.bill.createdAt).toLocaleDateString()}</span>
+              </div>
+              <div className="text-xs text-slate-600 mb-4">
+                Bill No:{' '}
+                <strong className="text-slate-900">
+                  {billDetails.bill.billNumber || billDetails.bill._id.slice(-6).toUpperCase()}
+                </strong>
+              </div>
+
+              <hr className="my-3 border-dashed border-slate-300" />
+              <div className="space-y-2">
+                {billDetails.order.items.map((item, i) => (
+                  <div key={i} className="flex text-slate-800">
+                    <span className="flex-1 truncate pr-2">
+                      {item.name} ×{item.quantity}
+                    </span>
+                    <span className="w-20 text-right font-semibold">
+                      ₹{(item.price * item.quantity).toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <hr className="my-3 border-dashed border-slate-300" />
+
+              <div className="flex justify-between font-bold text-lg text-slate-900 pt-1">
+                <span>TOTAL</span>
+                <span className="text-emerald-700">₹{billDetails.bill.total.toFixed(2)}</span>
+              </div>
+              <p className="text-[11px] text-slate-400 text-center mt-1">
+                All prices are inclusive of tax
+              </p>
+              <p className="text-center text-xs text-slate-600 mt-5">
+                Thank you for your visit!
+              </p>
+
+              <div className="flex gap-3 mt-6">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="flex-1 bg-slate-900 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-sans font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition"
+                >
+                  <Printer className="w-4 h-4" />
+                  Print
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillDetails(null)}
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-xl font-sans font-semibold text-xs transition"
+                >
+                  Close
+                </button>
+              </div>
             </div>
-            <p className="text-center text-xs mt-6">Thank you for your visit!</p>
-            <div className="flex gap-4 mt-6"><button onClick={() => window.print()} className="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">Print</button><button onClick={() => setBillDetails(null)} className="w-full bg-gray-200 text-gray-800 py-2 rounded-lg hover:bg-gray-300">Close</button></div>
           </div>
         </div>
       )}
