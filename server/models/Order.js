@@ -29,6 +29,19 @@ const OrderSchema = new mongoose.Schema({
     type: Number, 
     required: true 
   },
+  orderedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  orderedByName: {
+    type: String,
+    default: 'Customer'
+  },
+  orderedByRole: {
+    type: String,
+    default: 'Customer'
+  },
   status: { 
     type: String, 
     // --- THIS IS THE UPDATED LINE ---

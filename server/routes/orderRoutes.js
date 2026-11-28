@@ -135,12 +135,31 @@
 
 const express = require('express');
 const router = express.Router();
+const jwt = require('jsonwebtoken');
 const Order = require('../models/Order');
 const Table = require('../models/Table');
 const Menu = require('../models/Menu');
 const Visit = require('../models/Visit');
+const User = require('../models/User');
+const WrongOrder = require('../models/WrongOrder');
 const protect = require('../middleware/authMiddleware');
 const { adminOnly, kitchenOrAdmin } = require('../middleware/roleMiddleware');
+
+/**
+ * Resolve logged-in staff user from optional Bearer token (for waiter/admin attribution).
+ */
+async function resolveOptionalUser(req) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  try {
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id).select('name role');
+    return user || null;
+  } catch {
+    return null;
+  }
+}
 
 // @route   POST /api/orders
 // @desc    Place a new order and link it to an active visit
@@ -221,6 +240,8 @@ router.post('/', async (req, res) => {
       });
     }
 
+    const authUser = await resolveOptionalUser(req);
+
     const createdOrders = [];
     for (const group of orderGroups) {
       const newOrder = new Order({
@@ -229,7 +250,10 @@ router.post('/', async (req, res) => {
         items: group.items,
         orderType: group.orderType,
         status: group.status,
-        totalAmount: group.totalAmount
+        totalAmount: group.totalAmount,
+        orderedBy: authUser?._id || null,
+        orderedByName: authUser?.name || 'Customer',
+        orderedByRole: authUser?.role || 'Customer'
       });
       const savedOrder = await newOrder.save();
       const populatedOrder = await savedOrder.populate([
@@ -506,6 +530,116 @@ router.delete('/:orderId/items/:itemId', async (req, res) => {
   } catch (err) {
     console.error('Cancel order item error:', err);
     res.status(500).json({ error: err.message || 'Server error while cancelling item.' });
+  }
+});
+
+// @route   POST /api/orders/:orderId/items/:itemId/wrong
+// @desc    Mark a cooked/served item as Wrong Order, exclude from bill, and record in WrongOrder report
+// @access  Protected (Waiter/Admin)
+router.post('/:orderId/items/:itemId/wrong', protect, async (req, res) => {
+  try {
+    const role = req.user?.role?.toLowerCase();
+    if (!['waiter', 'admin', 'shopkeeper'].includes(role)) {
+      return res.status(403).json({
+        message: 'Only Waiter or Admin can mark an item as a wrong order.'
+      });
+    }
+
+    const { orderId, itemId } = req.params;
+    const { reason } = req.body || {};
+
+    const order = await Order.findById(orderId)
+      .populate('tableId', 'name')
+      .populate('orderedBy', 'name role')
+      .populate('items.menuItem', 'name itemType');
+
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found.' });
+    }
+
+    if (order.status === 'Completed') {
+      return res.status(400).json({ message: 'Cannot mark a billed order as wrong.' });
+    }
+
+    const targetItem = order.items.find((it) => it._id?.toString() === itemId);
+    if (!targetItem) {
+      return res.status(404).json({ message: 'Item not found in this order.' });
+    }
+
+    const lineAmount = (Number(targetItem.price) || 0) * (Number(targetItem.quantity) || 0);
+    const hasStaffOrderer =
+      order.orderedBy &&
+      order.orderedByRole &&
+      order.orderedByRole.toLowerCase() !== 'customer';
+
+    const waiterId = hasStaffOrderer ? order.orderedBy._id : req.user._id;
+    const waiterName = hasStaffOrderer
+      ? order.orderedBy.name || order.orderedByName
+      : req.user.name;
+
+    const wrongOrderRecord = await WrongOrder.create({
+      orderId: order._id,
+      visitId: order.visitId || null,
+      tableId: order.tableId?._id || order.tableId,
+      tableName: order.tableId?.name || '',
+      waiterId,
+      waiterName: waiterName || 'Staff',
+      markedById: req.user._id,
+      markedByName: req.user.name || 'Staff',
+      orderType: order.orderType || 'Kitchen',
+      orderStatusAtTime: order.status,
+      items: [
+        {
+          menuItem: targetItem.menuItem?._id || targetItem.menuItem,
+          name: targetItem.name,
+          price: Number(targetItem.price) || 0,
+          quantity: Number(targetItem.quantity) || 1,
+          itemType: targetItem.itemType || targetItem.menuItem?.itemType || 'Kitchen'
+        }
+      ],
+      totalAmount: lineAmount,
+      reason: reason?.trim() || 'Wrong order taken by waiter'
+    });
+
+    order.items = order.items.filter((it) => it._id?.toString() !== itemId);
+
+    if (order.items.length === 0) {
+      await Order.findByIdAndDelete(order._id);
+      const tableIdStr = (order.tableId?._id || order.tableId)?.toString();
+      if (req.io) {
+        req.io.emit('order_cancelled', { orderId: order._id.toString(), tableId: tableIdStr });
+      }
+      return res.json({
+        deleted: true,
+        orderId: order._id,
+        wrongOrder: wrongOrderRecord,
+        message: 'Marked as wrong order and removed from bill.'
+      });
+    }
+
+    order.totalAmount = order.items.reduce(
+      (sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 0),
+      0
+    );
+    const savedOrder = await order.save();
+    const populatedOrder = await savedOrder.populate([
+      { path: 'tableId', select: 'name' },
+      { path: 'items.menuItem', select: 'name price estimatedCookingTime itemType' }
+    ]);
+
+    if (req.io) {
+      req.io.emit('order_updated', populatedOrder);
+    }
+
+    return res.json({
+      deleted: false,
+      order: populatedOrder,
+      wrongOrder: wrongOrderRecord,
+      message: 'Marked as wrong order and removed from bill.'
+    });
+  } catch (err) {
+    console.error('Mark wrong order error:', err);
+    res.status(500).json({ error: err.message || 'Server error while marking wrong order.' });
   }
 });
 

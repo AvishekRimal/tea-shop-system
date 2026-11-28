@@ -64,6 +64,7 @@ import {
   FiCoffee,
   FiClipboard,
   FiBell,
+  FiBarChart2,
   FiUsers,
   FiLogOut,
 } from 'react-icons/fi';
@@ -78,6 +79,7 @@ const Sidebar = () => {
     { name: 'Menu', href: '/dashboard/menu', icon: <FiCoffee /> },
     { name: 'Orders', href: '/dashboard/orders', icon: <FiClipboard /> },
     { name: 'Waiter', href: '/dashboard/waiter', icon: <FiBell /> },
+    { name: 'Reports', href: '/dashboard/reports', icon: <FiBarChart2 /> },
     { name: 'Users', href: '/dashboard/users', icon: <FiUsers /> },
   ];
 

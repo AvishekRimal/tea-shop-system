@@ -18,7 +18,8 @@ import {
   FiSearch,
   FiList,
   FiClock,
-  FiTrash2
+  FiTrash2,
+  FiAlertTriangle
 } from 'react-icons/fi';
 import { useSocket } from '@/context/SocketContext';
 
@@ -72,6 +73,11 @@ export default function WaiterWorkspace({ embedded = false }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+
+  // Wrong Order confirmation modal state
+  const [wrongTarget, setWrongTarget] = useState(null); // { orderId, itemId, itemName, quantity, status }
+  const [wrongReason, setWrongReason] = useState('');
+  const [isMarkingWrong, setIsMarkingWrong] = useState(false);
 
   const socket = useSocket();
 
@@ -224,6 +230,42 @@ export default function WaiterWorkspace({ embedded = false }) {
     } catch (err) {
       toast.error(err.response?.data?.message || 'Cannot cancel this item');
       fetchInitialData();
+    }
+  };
+
+  const canMarkWrongOrderItem = (order) => {
+    if (!order || order.status === 'Completed') return false;
+    if (order.status === 'Cooking' || order.status === 'Served') return true;
+    return order.orderType !== 'Ready-Made' && order.status === 'Ready';
+  };
+
+  const openWrongOrderModal = (order, item) => {
+    setWrongTarget({
+      orderId: order._id,
+      itemId: item._id,
+      itemName: item.name,
+      quantity: item.quantity,
+      status: order.status
+    });
+    setWrongReason('');
+  };
+
+  const confirmMarkWrongOrder = async (e) => {
+    e.preventDefault();
+    if (!wrongTarget) return;
+    setIsMarkingWrong(true);
+    try {
+      await api.post(`/orders/${wrongTarget.orderId}/items/${wrongTarget.itemId}/wrong`, {
+        reason: wrongReason.trim() || 'Wrong order taken by waiter'
+      });
+      toast.success(`"${wrongTarget.itemName}" marked as wrong order & removed from bill`);
+      setWrongTarget(null);
+      setWrongReason('');
+      await fetchInitialData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to mark wrong order');
+    } finally {
+      setIsMarkingWrong(false);
     }
   };
 
@@ -429,16 +471,30 @@ export default function WaiterWorkspace({ embedded = false }) {
                     ))}
                   </ul>
 
-                  <button
-                    onClick={() => markOrderServed(order._id)}
-                    className={`w-full mt-2 text-white py-2 rounded-lg flex items-center justify-center gap-2 text-sm font-semibold transition ${
-                      isReadyMade
-                        ? 'bg-indigo-600 hover:bg-indigo-700'
-                        : 'bg-slate-800 hover:bg-slate-900'
-                    }`}
-                  >
-                    <FiCheck /> Mark Served
-                  </button>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      onClick={() => markOrderServed(order._id)}
+                      className={`flex-1 text-white py-2 rounded-lg flex items-center justify-center gap-2 text-sm font-semibold transition ${
+                        isReadyMade
+                          ? 'bg-indigo-600 hover:bg-indigo-700'
+                          : 'bg-slate-800 hover:bg-slate-900'
+                      }`}
+                    >
+                      <FiCheck /> Mark Served
+                    </button>
+                    {order.tableId?._id && (
+                      <button
+                        onClick={() => {
+                          const tableObj = tables.find(t => t._id === order.tableId._id);
+                          if (tableObj) openTableModal(tableObj, 'details');
+                        }}
+                        className="px-3 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold transition"
+                        title="View order details or mark wrong order"
+                      >
+                        Details
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })
@@ -729,6 +785,7 @@ export default function WaiterWorkspace({ embedded = false }) {
                                   hour: '2-digit',
                                   minute: '2-digit'
                                 })}
+                                {ord.orderedByName ? ` • By ${ord.orderedByName}` : ''}
                               </span>
                               <div className="flex items-center gap-2">
                                 <span
@@ -775,6 +832,15 @@ export default function WaiterWorkspace({ embedded = false }) {
                                         title="Remove item from order"
                                       >
                                         <FiTrash2 size={11} /> Remove
+                                      </button>
+                                    )}
+                                    {canMarkWrongOrderItem(ord) && it._id && (
+                                      <button
+                                        onClick={() => openWrongOrderModal(ord, it)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-semibold transition"
+                                        title="Food is already cooked/served — mark as wrong order & exclude from bill"
+                                      >
+                                        <FiAlertTriangle size={11} /> Wrong Order
                                       </button>
                                     )}
                                   </div>
@@ -912,6 +978,60 @@ export default function WaiterWorkspace({ embedded = false }) {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* WRONG ORDER CONFIRMATION MODAL */}
+      {wrongTarget && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <form
+            onSubmit={confirmMarkWrongOrder}
+            className="bg-white w-full max-w-md rounded-2xl shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center flex-shrink-0">
+                <FiAlertTriangle size={20} />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Mark as Wrong Order</h3>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  <strong>{wrongTarget.itemName} x{wrongTarget.quantity}</strong> is currently{' '}
+                  <span className="font-semibold text-slate-700">{wrongTarget.status}</span>. It will be
+                  removed from the customer&apos;s bill and logged in the Wrong Order Report.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase text-slate-500 mb-1.5">
+                Reason / Note (optional)
+              </label>
+              <input
+                type="text"
+                value={wrongReason}
+                onChange={(e) => setWrongReason(e.target.value)}
+                placeholder="e.g., Waiter entered wrong item"
+                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => !isMarkingWrong && setWrongTarget(null)}
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isMarkingWrong}
+                className="px-5 py-2 rounded-xl text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white transition disabled:opacity-50"
+              >
+                {isMarkingWrong ? 'Saving...' : 'Confirm Wrong Order'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

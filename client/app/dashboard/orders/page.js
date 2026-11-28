@@ -259,7 +259,7 @@ export default function LiveOrders() {
           <div className="bg-white p-8 rounded-lg shadow-2xl w-full max-w-sm font-mono text-sm">
             <h2 className="text-center font-bold text-2xl border-b pb-4 mb-4">TEA SHOP INVOICE</h2>
             <div className="flex justify-between mb-2"><span>Table: {billDetails.order.tableId.name}</span><span>Date: {new Date(billDetails.bill.createdAt).toLocaleDateString()}</span></div>
-            <div className="flex justify-between mb-4"><span>Bill No: {billDetails.bill._id.slice(-6).toUpperCase()}</span></div>
+            <div className="flex justify-between mb-4"><span>Bill No: {billDetails.bill.billNumber || billDetails.bill._id.slice(-6).toUpperCase()}</span></div>
             <hr className="my-3 border-dashed" />
             <div className="space-y-2">
               {billDetails.order.items.map((item, i) => (
