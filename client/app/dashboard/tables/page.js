@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import api from '@/utils/api';
 import { toast } from 'react-toastify';
-import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import LoadingSpinner from '@/component/LoadingSpinner';
 import {
   Armchair,
@@ -76,15 +76,6 @@ export default function TablesPage() {
   // ===============================
   // FETCH TABLES
   // ===============================
-  const silentFetchTables = useCallback(async () => {
-    try {
-      const { data } = await api.get('/tables');
-      setTables(data);
-    } catch {
-      // Ignore silent background sync errors
-    }
-  }, []);
-
   useEffect(() => {
     const loadTables = async () => {
       setRefreshing(true);
@@ -113,8 +104,6 @@ export default function TablesPage() {
       socket.off('table_status_update', handleTableStatusUpdate);
     };
   }, [socket]);
-
-  useRealtimeFallback(silentFetchTables, 5000, !initialLoading);
 
   // ===============================
   // ADD TABLE

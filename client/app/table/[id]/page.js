@@ -18,7 +18,7 @@ import {
 } from 'react-icons/fi';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import LoadingSpinner from '@/component/LoadingSpinner';
 
 export default function CustomerMenu() {
@@ -114,15 +114,6 @@ export default function CustomerMenu() {
   useEffect(() => {
     fetchTableAndMenu();
   }, [fetchTableAndMenu]);
-
-  useRealtimeFallback(
-    () =>
-      syncTableAndOrders({
-        occupyIfClean: table?.status === 'Blocked' || table?.status === 'Dirty'
-      }),
-    4000,
-    !loading
-  );
 
   // ===============================
   // REAL-TIME SOCKET LISTENERS

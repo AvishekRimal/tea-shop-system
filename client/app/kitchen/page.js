@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '@/utils/api';
 import { toast } from 'react-toastify';
-import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import LoadingSpinner from '@/component/LoadingSpinner';
 import { FaClock, FaFire, FaCheckCircle, FaSyncAlt } from 'react-icons/fa';
 
@@ -73,8 +73,6 @@ export default function KitchenPage() {
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
-
-  useRealtimeFallback(() => fetchOrders(false), 4000, !loading);
 
   useEffect(() => {
     if (!socket) return;

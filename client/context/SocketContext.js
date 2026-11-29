@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import io from 'socket.io-client';
 import { SOCKET_URL } from '@/utils/api';
 
@@ -30,62 +30,16 @@ const socket =
     : null;
 
 const SocketContext = createContext(null);
-const SocketStatusContext = createContext(false);
 
 export const useSocket = () => {
   return useContext(SocketContext);
 };
 
-export const useSocketConnected = () => {
-  return useContext(SocketStatusContext);
-};
-
-/**
- * Runs a periodic silent refresh while Socket.IO is disconnected (e.g., on serverless hosts).
- * Automatically pauses when the browser tab is hidden and refreshes when visible again.
- */
-export const useRealtimeFallback = (callback, intervalMs = 4000, enabled = true) => {
-  const isConnected = useSocketConnected();
-  const callbackRef = useRef(callback);
-
-  useEffect(() => {
-    callbackRef.current = callback;
-  }, [callback]);
-
-  useEffect(() => {
-    if (!enabled || isConnected) return;
-
-    const run = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-        return;
-      }
-      callbackRef.current?.();
-    };
-
-    const timer = setInterval(run, intervalMs);
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        callbackRef.current?.();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [isConnected, intervalMs, enabled]);
-};
-
 export const SocketProvider = ({ children }) => {
-  const [isConnected, setIsConnected] = useState(() => Boolean(socket?.connected));
-
   useEffect(() => {
     if (!socket) {
       if (typeof window !== 'undefined' && disableSocket) {
-        console.info(
-          'Socket.IO disabled for serverless backend; using automatic polling sync.'
-        );
+        console.info('Socket.IO disabled for serverless backend.');
       }
       return;
     }
@@ -94,31 +48,24 @@ export const SocketProvider = ({ children }) => {
 
     const handleConnect = () => {
       errorCount = 0;
-      setIsConnected(true);
       console.log('%cSocket Connected: ' + socket.id, 'color: green; font-weight: bold;');
     };
 
     const handleDisconnect = () => {
-      setIsConnected(false);
       console.log('%cSocket Disconnected', 'color: orange;');
     };
 
     const handleConnectError = (err) => {
       errorCount += 1;
-      setIsConnected(false);
       if (errorCount >= 3) {
         // Stop endless 400/handshake retry storms when host doesn't support stateful sockets
         socket.io.opts.reconnection = false;
         socket.disconnect();
         console.warn(
-          'Socket.IO unavailable (' + (err?.message || 'connection error') + '); falling back to polling sync.'
+          'Socket.IO unavailable (' + (err?.message || 'connection error') + ').'
         );
       }
     };
-
-    if (socket.connected) {
-      setIsConnected(true);
-    }
 
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
@@ -133,9 +80,7 @@ export const SocketProvider = ({ children }) => {
 
   return (
     <SocketContext.Provider value={socket}>
-      <SocketStatusContext.Provider value={isConnected}>
-        {children}
-      </SocketStatusContext.Provider>
+      {children}
     </SocketContext.Provider>
   );
 };

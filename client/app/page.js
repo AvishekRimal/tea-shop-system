@@ -6,7 +6,7 @@ import api from '@/utils/api';
 import { FaChair, FaRegClock, FaArrowRight, FaTimes } from 'react-icons/fa';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import LoadingSpinner from '@/component/LoadingSpinner';
 
 export default function CustomerLanding() {
@@ -52,11 +52,6 @@ export default function CustomerLanding() {
   useEffect(() => {
     fetchTables({ showError: true });
   }, [fetchTables]);
-
-  // Fallback polling when Socket.IO is unavailable (e.g. serverless deployments)
-  useRealtimeFallback(() => {
-    fetchTables({ showError: false });
-  }, 4000);
 
   // ===============================
   // SOCKET LISTENERS (REAL-TIME UPDATES)

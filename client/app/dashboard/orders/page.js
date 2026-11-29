@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '@/utils/api';
 import { toast } from 'react-toastify';
-import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
+import { useSocket } from '@/context/SocketContext';
 import ConfirmBillModal from '@/component/admin/ConfirmBillModal';
 import LoadingSpinner from '@/component/LoadingSpinner';
 import {
@@ -89,8 +89,6 @@ export default function LiveOrders() {
       socket.off('order_cancelled', handleOrderCancelled);
     };
   }, [socket, fetchOrders]);
-
-  useRealtimeFallback(fetchOrders, 4000, !loading);
 
   const updateStatus = async (orderId, newStatus) => {
     if (newStatus !== 'Pending') {
