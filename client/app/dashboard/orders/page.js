@@ -5,6 +5,7 @@ import api from '@/utils/api';
 import { toast } from 'react-toastify';
 import { useSocket } from '@/context/SocketContext';
 import ConfirmBillModal from '@/component/admin/ConfirmBillModal';
+import LoadingSpinner from '@/component/LoadingSpinner';
 import {
   Clock,
   Flame,
@@ -26,6 +27,7 @@ export default function LiveOrders() {
   const [isGeneratingBill, setIsGeneratingBill] = useState(false);
   const [delayedOrders, setDelayedOrders] = useState(new Set());
   const [updatedOrderId, setUpdatedOrderId] = useState(null);
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -39,6 +41,8 @@ export default function LiveOrders() {
       }
     };
     fetchOrders();
+
+    if (!socket) return;
 
     // --- CONSOLIDATED SOCKET LISTENERS ---
     const handleNewOrder = (newOrder) =>
@@ -93,11 +97,16 @@ export default function LiveOrders() {
         return newSet;
       });
     }
+    const previousOrders = orders;
+    setUpdatingOrderId(orderId);
     setOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o)));
     try {
       await api.put(`/orders/${orderId}/status`, { status: newStatus });
     } catch (err) {
+      setOrders(previousOrders);
       toast.error('Failed to update status');
+    } finally {
+      setUpdatingOrderId(null);
     }
   };
 
@@ -167,6 +176,7 @@ export default function LiveOrders() {
   const renderOrderCard = (order) => {
     const isDelayed = delayedOrders.has(order._id);
     const isUpdating = updatedOrderId === order._id;
+    const isSubmitting = updatingOrderId === order._id;
 
     return (
       <div
@@ -218,19 +228,26 @@ export default function LiveOrders() {
               <button
                 type="button"
                 onClick={() => updateStatus(order._id, 'Cooking')}
-                className="bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition shadow-xs"
+                disabled={isSubmitting}
+                className="bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Start Cooking
+                {isSubmitting && <LoadingSpinner className="w-3.5 h-3.5" />}
+                {isSubmitting ? 'Starting...' : 'Start Cooking'}
               </button>
             )}
             {order.status === 'Cooking' && (
               <button
                 type="button"
                 onClick={() => updateStatus(order._id, 'Ready')}
-                className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1 shadow-xs"
+                disabled={isSubmitting}
+                className="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition inline-flex items-center gap-1.5 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Flame className="w-3.5 h-3.5" />
-                Mark Ready
+                {isSubmitting ? (
+                  <LoadingSpinner className="w-3.5 h-3.5" />
+                ) : (
+                  <Flame className="w-3.5 h-3.5" />
+                )}
+                {isSubmitting ? 'Updating...' : 'Mark Ready'}
               </button>
             )}
             {order.status === 'Ready' && (

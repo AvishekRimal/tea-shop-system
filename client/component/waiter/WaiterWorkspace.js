@@ -22,6 +22,7 @@ import {
   FiAlertTriangle,
 } from 'react-icons/fi';
 import { useSocket } from '@/context/SocketContext';
+import LoadingSpinner from '@/component/LoadingSpinner';
 
 const ORDER_STATUS_BADGE = {
   Pending: 'bg-sky-100 text-sky-800 border-sky-200',
@@ -111,12 +112,19 @@ export default function WaiterWorkspace({ embedded = false }) {
   const [wrongReason, setWrongReason] = useState('');
   const [isMarkingWrong, setIsMarkingWrong] = useState(false);
 
+  // Action loading states
+  const [refreshing, setRefreshing] = useState(false);
+  const [servingOrderId, setServingOrderId] = useState(null);
+  const [updatingTableId, setUpdatingTableId] = useState(null);
+  const [cancellingItemKey, setCancellingItemKey] = useState(null);
+
   const socket = useSocket();
 
   // ===============================
   // FETCH DATA
   // ===============================
-  const fetchInitialData = useCallback(async () => {
+  const fetchInitialData = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
     try {
       const [tablesRes, ordersRes] = await Promise.all([
         api.get('/tables'),
@@ -166,6 +174,8 @@ export default function WaiterWorkspace({ embedded = false }) {
     } catch (err) {
       console.error(err);
       toast.error('Failed to load waiter dashboard');
+    } finally {
+      setRefreshing(false);
     }
   }, []);
 
@@ -226,22 +236,28 @@ export default function WaiterWorkspace({ embedded = false }) {
   // ACTIONS
   // ===============================
   const updateTableStatus = async (tableId, status) => {
+    setUpdatingTableId(tableId);
     try {
       await api.put(`/tables/${tableId}`, { status });
       toast.success(`Table marked as ${status}`);
-      fetchInitialData();
+      await fetchInitialData();
     } catch (err) {
       toast.error('Failed to update table');
+    } finally {
+      setUpdatingTableId(null);
     }
   };
 
   const markOrderServed = async (orderId) => {
+    setServingOrderId(orderId);
     try {
       await api.put(`/orders/${orderId}/serve`);
       toast.success('Order served');
-      fetchInitialData();
+      await fetchInitialData();
     } catch (err) {
       toast.error('Failed to serve order');
+    } finally {
+      setServingOrderId(null);
     }
   };
 
@@ -253,13 +269,17 @@ export default function WaiterWorkspace({ embedded = false }) {
   };
 
   const handleCancelOrderItem = async (orderId, itemId) => {
+    const key = `${orderId}:${itemId}`;
+    setCancellingItemKey(key);
     try {
       await api.delete(`/orders/${orderId}/items/${itemId}`);
       toast.success('Item removed from order');
-      fetchInitialData();
+      await fetchInitialData();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Cannot cancel this item');
-      fetchInitialData();
+      await fetchInitialData();
+    } finally {
+      setCancellingItemKey(null);
     }
   };
 
@@ -470,10 +490,12 @@ export default function WaiterWorkspace({ embedded = false }) {
             </div>
             <button
               type="button"
-              onClick={fetchInitialData}
-              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/15 text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition"
+              onClick={() => fetchInitialData(true)}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/15 text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition disabled:opacity-60"
             >
-              <FiRefreshCw size={13} /> Refresh
+              <FiRefreshCw className={refreshing ? 'animate-spin' : ''} size={13} />
+              {refreshing ? 'Refreshing...' : 'Refresh'}
             </button>
           </div>
         </div>
@@ -551,13 +573,19 @@ export default function WaiterWorkspace({ embedded = false }) {
                       <button
                         type="button"
                         onClick={() => markOrderServed(order._id)}
-                        className={`flex-1 text-white py-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold transition shadow-xs ${
+                        disabled={servingOrderId === order._id}
+                        className={`flex-1 text-white py-2.5 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold transition shadow-xs disabled:opacity-50 disabled:cursor-not-allowed ${
                           isReadyMade
                             ? 'bg-indigo-600 hover:bg-indigo-700'
                             : 'bg-slate-900 hover:bg-emerald-700'
                         }`}
                       >
-                        <FiCheck size={14} /> Mark Served
+                        {servingOrderId === order._id ? (
+                          <LoadingSpinner className="w-3.5 h-3.5" />
+                        ) : (
+                          <FiCheck size={14} />
+                        )}
+                        {servingOrderId === order._id ? 'Serving...' : 'Mark Served'}
                       </button>
                       {order.tableId?._id && (
                         <button
@@ -721,9 +749,15 @@ export default function WaiterWorkspace({ embedded = false }) {
                           <button
                             type="button"
                             onClick={() => updateTableStatus(table._id, 'Clean')}
-                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition"
+                            disabled={updatingTableId === table._id}
+                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            <FiUnlock size={12} /> Unblock Table
+                            {updatingTableId === table._id ? (
+                              <LoadingSpinner className="w-3.5 h-3.5" />
+                            ) : (
+                              <FiUnlock size={12} />
+                            )}
+                            {updatingTableId === table._id ? 'Unblocking...' : 'Unblock Table'}
                           </button>
                         )}
 
@@ -731,9 +765,11 @@ export default function WaiterWorkspace({ embedded = false }) {
                           <button
                             type="button"
                             onClick={() => updateTableStatus(table._id, 'Dirty')}
-                            className="w-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 py-2 rounded-xl font-semibold transition"
+                            disabled={updatingTableId === table._id}
+                            className="w-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 py-2 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            Mark Dirty
+                            {updatingTableId === table._id && <LoadingSpinner className="w-3.5 h-3.5" />}
+                            {updatingTableId === table._id ? 'Updating...' : 'Mark Dirty'}
                           </button>
                         )}
 
@@ -741,9 +777,15 @@ export default function WaiterWorkspace({ embedded = false }) {
                           <button
                             type="button"
                             onClick={() => updateTableStatus(table._id, 'Clean')}
-                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition"
+                            disabled={updatingTableId === table._id}
+                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            <FiRefreshCw size={12} /> Mark Clean
+                            {updatingTableId === table._id ? (
+                              <LoadingSpinner className="w-3.5 h-3.5" />
+                            ) : (
+                              <FiRefreshCw size={12} />
+                            )}
+                            {updatingTableId === table._id ? 'Updating...' : 'Mark Clean'}
                           </button>
                         )}
 
@@ -751,9 +793,15 @@ export default function WaiterWorkspace({ embedded = false }) {
                           <button
                             type="button"
                             onClick={() => updateTableStatus(table._id, 'Blocked')}
-                            className="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 py-2 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition"
+                            disabled={updatingTableId === table._id}
+                            className="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 py-2 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            <FiLock size={12} /> Block Table
+                            {updatingTableId === table._id ? (
+                              <LoadingSpinner className="w-3.5 h-3.5" />
+                            ) : (
+                              <FiLock size={12} />
+                            )}
+                            {updatingTableId === table._id ? 'Blocking...' : 'Block Table'}
                           </button>
                         )}
                       </div>
@@ -959,16 +1007,25 @@ export default function WaiterWorkspace({ embedded = false }) {
                                   <button
                                     type="button"
                                     onClick={() => markOrderServed(ord._id)}
-                                    className="bg-slate-900 hover:bg-emerald-700 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 transition"
+                                    disabled={servingOrderId === ord._id}
+                                    className="bg-slate-900 hover:bg-emerald-700 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1 transition disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
-                                    <FiCheck size={11} /> Serve
+                                    {servingOrderId === ord._id ? (
+                                      <LoadingSpinner className="w-3 h-3" />
+                                    ) : (
+                                      <FiCheck size={11} />
+                                    )}
+                                    {servingOrderId === ord._id ? 'Serving...' : 'Serve'}
                                   </button>
                                 )}
                               </div>
                             </div>
 
                             <div className="space-y-2 text-sm text-slate-700">
-                              {(ord.items || []).map((it, i) => (
+                              {(ord.items || []).map((it, i) => {
+                                const cancelKey = `${ord._id}:${it._id}`;
+                                const isCancelling = cancellingItemKey === cancelKey;
+                                return (
                                 <div key={it._id || i} className="flex items-center justify-between gap-2">
                                   <span className="truncate font-medium">
                                     {it.name} ×{it.quantity}
@@ -981,10 +1038,16 @@ export default function WaiterWorkspace({ embedded = false }) {
                                       <button
                                         type="button"
                                         onClick={() => handleCancelOrderItem(ord._id, it._id)}
-                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition"
+                                        disabled={isCancelling}
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
                                         title="Remove item from order"
                                       >
-                                        <FiTrash2 size={11} /> Remove
+                                        {isCancelling ? (
+                                          <LoadingSpinner className="w-3 h-3" />
+                                        ) : (
+                                          <FiTrash2 size={11} />
+                                        )}
+                                        {isCancelling ? 'Removing...' : 'Remove'}
                                       </button>
                                     )}
                                     {canMarkWrongOrderItem(ord) && it._id && (
@@ -999,7 +1062,8 @@ export default function WaiterWorkspace({ embedded = false }) {
                                     )}
                                   </div>
                                 </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           </div>
                         ))}
@@ -1151,9 +1215,9 @@ export default function WaiterWorkspace({ embedded = false }) {
                   type="button"
                   onClick={handlePlaceWaiterOrder}
                   disabled={isSubmittingOrder}
-                  className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 transition shadow-sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 transition shadow-sm disabled:cursor-not-allowed"
                 >
-                  <FiShoppingBag />
+                  {isSubmittingOrder ? <LoadingSpinner className="w-4 h-4" /> : <FiShoppingBag />}
                   {isSubmittingOrder ? 'Placing...' : `Place Order (${selectedTable.name})`}
                 </button>
               </div>
@@ -1204,15 +1268,17 @@ export default function WaiterWorkspace({ embedded = false }) {
               <button
                 type="button"
                 onClick={() => !isMarkingWrong && setWrongTarget(null)}
-                className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition"
+                disabled={isMarkingWrong}
+                className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isMarkingWrong}
-                className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white transition disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white transition inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {isMarkingWrong && <LoadingSpinner className="w-4 h-4" />}
                 {isMarkingWrong ? 'Saving...' : 'Confirm Wrong Order'}
               </button>
             </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { Receipt, X } from 'lucide-react';
+import LoadingSpinner from '@/component/LoadingSpinner';
 
 export default function ConfirmBillModal({
   isOpen,
@@ -54,8 +55,9 @@ export default function ConfirmBillModal({
             type="button"
             onClick={onConfirm}
             disabled={isProcessing}
-            className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition disabled:opacity-50"
+            className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
+            {isProcessing && <LoadingSpinner className="w-4 h-4 text-white" />}
             {isProcessing ? 'Generating...' : 'Yes, Generate Bill'}
           </button>
         </div>

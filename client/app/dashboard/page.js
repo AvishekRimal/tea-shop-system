@@ -8,6 +8,7 @@ import { useSocket } from '@/context/SocketContext';
 import { toast } from 'react-toastify';
 import RevenueTrendChart from '../../component/admin/RevenueTrendChart';
 import PopularItemsChart from '../../component/admin/PopularItemsChart';
+import LoadingSpinner from '@/component/LoadingSpinner';
 import {
   IndianRupee,
   ShoppingBag,
@@ -481,7 +482,7 @@ export default function DashboardHome() {
               title="Refresh dashboard"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{refreshing ? 'Refreshing...' : 'Refresh'}</span>
             </button>
           </div>
         </div>
@@ -801,8 +802,9 @@ export default function DashboardHome() {
                           type="button"
                           onClick={() => handleAdvanceOrder(order)}
                           disabled={updatingOrderId === order._id}
-                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-50"
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-700 text-white text-xs font-semibold transition inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
+                          {updatingOrderId === order._id && <LoadingSpinner className="w-3.5 h-3.5" />}
                           {updatingOrderId === order._id ? 'Updating...' : actionLabel}
                         </button>
                       )}
@@ -893,8 +895,9 @@ export default function DashboardHome() {
                           type="button"
                           onClick={() => handleMarkTableClean(table)}
                           disabled={updatingTableId === table._id}
-                          className="mt-2 w-full py-1 px-2 rounded-lg bg-white hover:bg-emerald-600 hover:text-white text-slate-700 border border-slate-200 text-[11px] font-semibold transition disabled:opacity-50"
+                          className="mt-2 w-full py-1 px-2 rounded-lg bg-white hover:bg-emerald-600 hover:text-white text-slate-700 border border-slate-200 text-[11px] font-semibold transition inline-flex items-center justify-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
+                          {updatingTableId === table._id && <LoadingSpinner className="w-3 h-3" />}
                           {updatingTableId === table._id ? 'Saving...' : 'Mark Clean'}
                         </button>
                       )}

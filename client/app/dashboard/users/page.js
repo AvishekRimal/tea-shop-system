@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import api from '@/utils/api';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'react-toastify';
+import LoadingSpinner from '@/component/LoadingSpinner';
 import {
   FiUserPlus,
   FiUsers,
@@ -209,15 +210,17 @@ function UserFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+              disabled={submitting}
+              className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition disabled:opacity-50"
+              className="px-6 py-2.5 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
+              {submitting && <LoadingSpinner className="w-4 h-4" />}
               {submitting ? 'Saving...' : isEdit ? 'Save Changes' : 'Create User'}
             </button>
           </div>
@@ -246,6 +249,7 @@ export default function UsersPage() {
 
   // Delete confirmation state
   const [deletingUser, setDeletingUser] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchUsers = async () => {
     try {
@@ -356,6 +360,7 @@ export default function UsersPage() {
 
   const confirmDelete = async () => {
     if (!deletingUser) return;
+    setDeleting(true);
     try {
       await api.delete(`/users/${deletingUser._id}`);
       toast.success('User deleted successfully!');
@@ -363,6 +368,8 @@ export default function UsersPage() {
       await fetchUsers();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to delete user');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -603,16 +610,19 @@ export default function UsersPage() {
             </p>
             <div className="flex justify-center gap-3">
               <button
-                onClick={() => setDeletingUser(null)}
-                className="px-6 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition"
+                onClick={() => !deleting && setDeletingUser(null)}
+                disabled={deleting}
+                className="px-6 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={confirmDelete}
-                className="px-6 py-2.5 rounded-xl text-sm font-semibold bg-red-600 hover:bg-red-700 text-white transition"
+                disabled={deleting}
+                className="px-6 py-2.5 rounded-xl text-sm font-semibold bg-red-600 hover:bg-red-700 text-white transition inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Confirm Delete
+                {deleting && <LoadingSpinner className="w-4 h-4" />}
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
               </button>
             </div>
           </div>

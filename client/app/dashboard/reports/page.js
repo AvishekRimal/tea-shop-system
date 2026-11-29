@@ -125,7 +125,7 @@ export default function ReportsPage() {
           className="self-start sm:self-auto inline-flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition disabled:opacity-50"
         >
           <FiRefreshCw className={loading ? 'animate-spin' : ''} size={15} />
-          Refresh
+          {loading ? 'Refreshing...' : 'Refresh'}
         </button>
       </div>
 

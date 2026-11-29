@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '@/utils/api';
 import { toast } from 'react-toastify';
 import { useSocket } from '@/context/SocketContext';
+import LoadingSpinner from '@/component/LoadingSpinner';
 import { FaClock, FaFire, FaCheckCircle, FaSyncAlt } from 'react-icons/fa';
 
 const isReadyMadeItem = (item) =>
@@ -240,18 +241,20 @@ export default function KitchenPage() {
               <button
                 onClick={() => updateStatus(order._id, 'Cooking')}
                 disabled={isSubmitting}
-                className="bg-blue-100 text-blue-700 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-blue-200 transition disabled:opacity-50"
+                className="bg-blue-100 text-blue-700 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-blue-200 transition inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Start Cooking
+                {isSubmitting && <LoadingSpinner className="w-3.5 h-3.5" />}
+                {isSubmitting ? 'Starting...' : 'Start Cooking'}
               </button>
             )}
             {order.status === 'Cooking' && (
               <button
                 onClick={() => updateStatus(order._id, 'Ready')}
                 disabled={isSubmitting}
-                className="bg-yellow-100 text-yellow-800 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-yellow-200 transition flex items-center gap-1.5 disabled:opacity-50"
+                className="bg-yellow-100 text-yellow-800 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-yellow-200 transition inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <FaFire /> Mark Ready
+                {isSubmitting ? <LoadingSpinner className="w-3.5 h-3.5" /> : <FaFire />}
+                {isSubmitting ? 'Updating...' : 'Mark Ready'}
               </button>
             )}
             {order.status === 'Ready' && (
@@ -296,7 +299,7 @@ export default function KitchenPage() {
           className="self-start sm:self-auto inline-flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition disabled:opacity-50"
         >
           <FaSyncAlt className={refreshing ? 'animate-spin' : ''} size={13} />
-          Refresh
+          {refreshing ? 'Refreshing...' : 'Refresh'}
         </button>
       </div>
 

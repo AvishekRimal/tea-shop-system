@@ -3,17 +3,20 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/utils/api';
-import { FiMail, FiLock, FiUser, FiPhone } from 'react-icons/fi';
+import LoadingSpinner from '@/component/LoadingSpinner';
+import { FiMail, FiLock, FiUser, FiPhone, FiEye, FiEyeOff } from 'react-icons/fi';
 
 export default function LoginPage() {
   const { login, loading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
   const [needsSetup, setNeedsSetup] = useState(false);
   const [checkingSetup, setCheckingSetup] = useState(true);
+  const [submittingLogin, setSubmittingLogin] = useState(false);
   const [submittingSetup, setSubmittingSetup] = useState(false);
 
   useEffect(() => {
@@ -45,9 +48,16 @@ export default function LoginPage() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
-    const res = await login(email, password);
-    if (!res.success) {
-      setError(res.message);
+    setSubmittingLogin(true);
+    try {
+      const res = await login(email, password);
+      if (!res.success) {
+        setError(res.message);
+        setSubmittingLogin(false);
+      }
+    } catch {
+      setError('Login failed');
+      setSubmittingLogin(false);
     }
   };
 
@@ -68,16 +78,16 @@ export default function LoginPage() {
       if (!res.success) {
         setError(res.message);
         setNeedsSetup(false);
+        setSubmittingSetup(false);
       }
     } catch (err: unknown) {
       const apiError = err as { response?: { data?: { message?: string } } };
       setError(apiError.response?.data?.message || 'Failed to create Admin account');
-    } finally {
       setSubmittingSetup(false);
     }
   };
 
-  const isBusy = loading || submittingSetup;
+  const isBusy = loading || submittingLogin || submittingSetup;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-100 p-4 relative overflow-hidden">
@@ -166,26 +176,34 @@ export default function LoginPage() {
             <div className="relative">
               <FiLock className="absolute top-1/2 left-4 -translate-y-1/2 text-slate-400" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 minLength={6}
-                className="w-full p-3 pl-12 bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
+                className="w-full p-3 pl-12 pr-12 bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
                 placeholder="Password (min. 6 characters)"
                 required
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 transition-colors"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+              </button>
             </div>
 
             <button
               type="submit"
               disabled={isBusy}
-              className="w-full bg-slate-800 text-white p-3 rounded-lg font-bold hover:bg-slate-700 transition-colors transform hover:-translate-y-0.5 disabled:bg-slate-400 flex items-center justify-center"
+              className="w-full bg-slate-800 text-white p-3 rounded-lg font-bold hover:bg-slate-700 transition-colors transform hover:-translate-y-0.5 disabled:bg-slate-400 disabled:transform-none disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {isBusy ? (
-                <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
+                <>
+                  <LoadingSpinner className="h-5 w-5 text-white" />
+                  <span>Creating Admin...</span>
+                </>
               ) : (
                 'Create Admin & Login'
               )}
@@ -210,25 +228,33 @@ export default function LoginPage() {
             <div className="relative">
               <FiLock className="absolute top-1/2 left-4 -translate-y-1/2 text-slate-400" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full p-3 pl-12 bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
+                className="w-full p-3 pl-12 pr-12 bg-slate-50/50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow"
                 placeholder="••••••••"
                 required
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 transition-colors"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+              </button>
             </div>
 
             <button
               type="submit"
               disabled={isBusy}
-              className="w-full bg-slate-800 text-white p-3 rounded-lg font-bold hover:bg-slate-700 transition-colors transform hover:-translate-y-0.5 disabled:bg-slate-400 flex items-center justify-center"
+              className="w-full bg-slate-800 text-white p-3 rounded-lg font-bold hover:bg-slate-700 transition-colors transform hover:-translate-y-0.5 disabled:bg-slate-400 disabled:transform-none disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {isBusy ? (
-                <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                </svg>
+                <>
+                  <LoadingSpinner className="h-5 w-5 text-white" />
+                  <span>Signing in...</span>
+                </>
               ) : (
                 'Login'
               )}

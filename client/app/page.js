@@ -7,11 +7,13 @@ import { FaChair, FaRegClock, FaArrowRight, FaTimes } from 'react-icons/fa';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { useSocket } from '@/context/SocketContext';
+import LoadingSpinner from '@/component/LoadingSpinner';
 
 export default function CustomerLanding() {
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
   const [myTableId, setMyTableId] = useState(null);
+  const [navigatingTableId, setNavigatingTableId] = useState(null);
   const router = useRouter();
   const socket = useSocket();
 
@@ -81,6 +83,7 @@ export default function CustomerLanding() {
   // TABLE CLICK HANDLER
   // ===============================
   const handleTableSelect = (table) => {
+    if (navigatingTableId) return;
     const isMyTable = myTableId === table._id;
 
     // 1. If it's a Clean table, start a new session
@@ -88,12 +91,14 @@ export default function CustomerLanding() {
       localStorage.setItem('customer_table_id', table._id);
       localStorage.setItem('customer_table_name', table.name);
       setMyTableId(table._id);
+      setNavigatingTableId(table._id);
       router.push(`/table/${table._id}`);
       return;
     }
 
     // 2. If it's Occupied but belongs to THIS customer, allow them to re-enter
     if (table.status === 'Occupied' && isMyTable) {
+      setNavigatingTableId(table._id);
       router.push(`/table/${table._id}`);
       return;
     }
@@ -199,11 +204,25 @@ export default function CustomerLanding() {
 
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <button
-                onClick={() => router.push(`/table/${myTableId}`)}
-                className="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 shadow transition"
+                onClick={() => {
+                  if (navigatingTableId) return;
+                  setNavigatingTableId(myTableId);
+                  router.push(`/table/${myTableId}`);
+                }}
+                disabled={Boolean(navigatingTableId)}
+                className="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 shadow transition"
               >
-                <span>Return to Menu & Order More</span>
-                <FaArrowRight size={14} />
+                {navigatingTableId === myTableId ? (
+                  <>
+                    <LoadingSpinner className="w-4 h-4 text-white" />
+                    <span>Opening Menu...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Return to Menu & Order More</span>
+                    <FaArrowRight size={14} />
+                  </>
+                )}
               </button>
               <button
                 onClick={handleLeaveTable}
@@ -222,19 +241,20 @@ export default function CustomerLanding() {
             const isMyTable = myTableId === table._id;
             const isClean = table.status === 'Clean';
             const canOrder = isClean || (table.status === 'Occupied' && isMyTable);
+            const isNavigating = navigatingTableId === table._id;
 
             return (
               <button
                 key={table._id}
                 onClick={() => handleTableSelect(table)}
-                disabled={!canOrder}
+                disabled={!canOrder || Boolean(navigatingTableId)}
                 className={`group p-6 rounded-2xl flex flex-col items-center justify-center text-center border-2 transition-all duration-300 relative ${
                   isMyTable
                     ? 'bg-blue-50/70 border-blue-500 text-blue-950 shadow-md ring-2 ring-blue-400 hover:shadow-lg hover:-translate-y-1 cursor-pointer'
                     : isClean
                     ? 'bg-white border-slate-200 text-slate-700 hover:border-blue-500 hover:shadow-lg hover:-translate-y-1 cursor-pointer'
                     : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-75'
-                }`}
+                } ${isNavigating ? 'opacity-80 cursor-wait' : ''}`}
               >
                 {/* ICON */}
                 <div
@@ -246,12 +266,18 @@ export default function CustomerLanding() {
                       : 'text-slate-400'
                   }`}
                 >
-                  {table.status === 'Occupied' ? <FaRegClock /> : <FaChair />}
+                  {isNavigating ? (
+                    <LoadingSpinner className="w-11 h-11 text-blue-600" />
+                  ) : table.status === 'Occupied' ? (
+                    <FaRegClock />
+                  ) : (
+                    <FaChair />
+                  )}
                 </div>
 
                 {/* NAME */}
                 <span className="text-2xl font-bold">
-                  {table.name}
+                  {isNavigating ? 'Opening...' : table.name}
                 </span>
 
                 {/* STATUS BADGE */}

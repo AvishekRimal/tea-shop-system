@@ -19,6 +19,7 @@ import {
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { useSocket } from '@/context/SocketContext';
+import LoadingSpinner from '@/component/LoadingSpinner';
 
 export default function CustomerMenu() {
   const { id: tableId } = useParams();
@@ -499,10 +500,14 @@ export default function CustomerMenu() {
                                     <button
                                       onClick={() => handleCancelOrderedItem(ord._id, it._id)}
                                       disabled={isCancelling}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold transition disabled:opacity-50"
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
                                       title="Remove item from order"
                                     >
-                                      <FiTrash2 size={12} />
+                                      {isCancelling ? (
+                                        <LoadingSpinner className="w-3 h-3" />
+                                      ) : (
+                                        <FiTrash2 size={12} />
+                                      )}
                                       {isCancelling ? 'Removing...' : 'Remove'}
                                     </button>
                                   ) : (

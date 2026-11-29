@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '@/utils/api';
 import { toast } from 'react-toastify';
+import LoadingSpinner from '@/component/LoadingSpinner';
 import {
   Armchair,
   Plus,
@@ -52,6 +53,9 @@ export default function TablesPage() {
   const [newTableName, setNewTableName] = useState('');
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updatingTableAction, setUpdatingTableAction] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   // UI-only filters
@@ -71,6 +75,7 @@ export default function TablesPage() {
   // ===============================
   useEffect(() => {
     const loadTables = async () => {
+      setRefreshing(true);
       try {
         const { data } = await api.get('/tables');
         setTables(data);
@@ -78,6 +83,7 @@ export default function TablesPage() {
         toast.error('Failed to load tables');
       } finally {
         setInitialLoading(false);
+        setRefreshing(false);
       }
     };
     loadTables();
@@ -113,15 +119,18 @@ export default function TablesPage() {
   const confirmDelete = async () => {
     if (!deletingTableId) return;
 
+    setDeleting(true);
     try {
       await api.delete(`/tables/${deletingTableId}`);
       toast.success('Table deleted successfully!');
+      setShowDeleteModal(false);
+      setDeletingTableId(null);
       setRefreshKey((k) => k + 1);
     } catch {
       toast.error('Failed to delete table');
+    } finally {
+      setDeleting(false);
     }
-    setShowDeleteModal(false);
-    setDeletingTableId(null);
   };
 
   // ===============================
@@ -155,12 +164,15 @@ export default function TablesPage() {
   // STATUS CHANGE
   // ===============================
   const updateStatus = async (id, status) => {
+    setUpdatingTableAction(`${id}:${status}`);
     try {
       await api.put(`/tables/${id}`, { status });
       toast.success(`Table marked as ${status}`);
       setRefreshKey((k) => k + 1);
     } catch {
       toast.error('Failed to update status');
+    } finally {
+      setUpdatingTableAction(null);
     }
   };
 
@@ -228,10 +240,11 @@ export default function TablesPage() {
             <button
               type="button"
               onClick={() => setRefreshKey((k) => k + 1)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold transition"
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold transition disabled:opacity-60"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Refresh
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              {refreshing ? 'Refreshing...' : 'Refresh'}
             </button>
           </div>
         </div>
@@ -285,7 +298,7 @@ export default function TablesPage() {
             disabled={loading || !newTableName.trim()}
             className="sm:w-auto w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Plus className="w-4 h-4" />
+            {loading ? <LoadingSpinner className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
             {loading ? 'Adding Table...' : 'Add Table'}
           </button>
         </form>
@@ -409,38 +422,58 @@ export default function TablesPage() {
                       <button
                         type="button"
                         onClick={() => updateStatus(table._id, 'Clean')}
-                        className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                        disabled={updatingTableAction?.startsWith(`${table._id}:`)}
+                        className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Unlock className="w-3.5 h-3.5" />
-                        Unblock Table
+                        {updatingTableAction === `${table._id}:Clean` ? (
+                          <LoadingSpinner className="w-3.5 h-3.5" />
+                        ) : (
+                          <Unlock className="w-3.5 h-3.5" />
+                        )}
+                        {updatingTableAction === `${table._id}:Clean` ? 'Unblocking...' : 'Unblock Table'}
                       </button>
                     ) : table.status === 'Dirty' ? (
                       <>
                         <button
                           type="button"
                           onClick={() => updateStatus(table._id, 'Clean')}
-                          className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                          disabled={updatingTableAction?.startsWith(`${table._id}:`)}
+                          className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          Mark Clean
+                          {updatingTableAction === `${table._id}:Clean` ? (
+                            <LoadingSpinner className="w-3.5 h-3.5" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
+                          {updatingTableAction === `${table._id}:Clean` ? 'Updating...' : 'Mark Clean'}
                         </button>
                         <button
                           type="button"
                           onClick={() => updateStatus(table._id, 'Blocked')}
-                          className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1 transition"
+                          disabled={updatingTableAction?.startsWith(`${table._id}:`)}
+                          className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1 transition disabled:opacity-50 disabled:cursor-not-allowed"
                           title="Block table"
                         >
-                          <Lock className="w-3.5 h-3.5" />
+                          {updatingTableAction === `${table._id}:Blocked` ? (
+                            <LoadingSpinner className="w-3.5 h-3.5" />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </>
                     ) : (
                       <button
                         type="button"
                         onClick={() => updateStatus(table._id, 'Blocked')}
-                        className="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                        disabled={updatingTableAction?.startsWith(`${table._id}:`)}
+                        className="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <Lock className="w-3.5 h-3.5" />
-                        Block Table
+                        {updatingTableAction === `${table._id}:Blocked` ? (
+                          <LoadingSpinner className="w-3.5 h-3.5" />
+                        ) : (
+                          <Lock className="w-3.5 h-3.5" />
+                        )}
+                        {updatingTableAction === `${table._id}:Blocked` ? 'Blocking...' : 'Block Table'}
                       </button>
                     )}
                   </div>
@@ -489,17 +522,22 @@ export default function TablesPage() {
               <div className="flex justify-end gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2.5 rounded-xl text-slate-600 text-sm font-semibold hover:bg-slate-100 transition"
+                  onClick={() => !loading && setShowEditModal(false)}
+                  disabled={loading}
+                  className="px-4 py-2.5 rounded-xl text-slate-600 text-sm font-semibold hover:bg-slate-100 transition disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading || !editingTable.name.trim()}
-                  className="px-5 py-2.5 bg-slate-900 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
+                  className="px-5 py-2.5 bg-slate-900 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
+                  {loading ? (
+                    <LoadingSpinner className="w-4 h-4" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
                   {loading ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
@@ -524,17 +562,20 @@ export default function TablesPage() {
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setShowDeleteModal(false)}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
+                onClick={() => !deleting && setShowDeleteModal(false)}
+                disabled={deleting}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmDelete}
-                className="flex-1 px-4 py-2.5 bg-rose-600 text-white rounded-xl text-sm font-semibold hover:bg-rose-700 transition"
+                disabled={deleting}
+                className="flex-1 px-4 py-2.5 bg-rose-600 text-white rounded-xl text-sm font-semibold hover:bg-rose-700 transition inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Delete Table
+                {deleting && <LoadingSpinner className="w-4 h-4" />}
+                {deleting ? 'Deleting...' : 'Delete Table'}
               </button>
             </div>
           </div>
