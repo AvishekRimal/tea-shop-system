@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import api from '@/utils/api';
 import { FaChair, FaRegClock, FaArrowRight, FaTimes } from 'react-icons/fa';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { useSocket } from '@/context/SocketContext';
+import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
 import LoadingSpinner from '@/component/LoadingSpinner';
 
 export default function CustomerLanding() {
@@ -20,34 +20,43 @@ export default function CustomerLanding() {
   // ===============================
   // INITIAL LOAD & SESSION CHECK
   // ===============================
-  useEffect(() => {
-    // Read saved table session from localStorage
+  const fetchTables = useCallback(async ({ showError = false } = {}) => {
     const savedTableId = localStorage.getItem('customer_table_id');
     if (savedTableId) {
       setMyTableId(savedTableId);
     }
 
-    api.get('/tables')
-      .then(res => {
-        setTables(res.data);
-        setLoading(false);
+    try {
+      const res = await api.get('/tables');
+      setTables(res.data);
 
-        // If saved table is already Dirty or Blocked, clear stale session
-        if (savedTableId) {
-          const matched = res.data.find(t => t._id === savedTableId);
-          if (!matched || matched.status === 'Dirty' || matched.status === 'Blocked') {
-            localStorage.removeItem('customer_table_id');
-            localStorage.removeItem('customer_table_name');
-            setMyTableId(null);
-          }
+      // Clear stale local session if table is no longer Occupied (Clean/Dirty/Blocked)
+      if (savedTableId) {
+        const matched = res.data.find(t => t._id === savedTableId);
+        if (!matched || matched.status !== 'Occupied') {
+          localStorage.removeItem('customer_table_id');
+          localStorage.removeItem('customer_table_name');
+          setMyTableId(null);
         }
-      })
-      .catch(err => {
-        console.error(err);
-        setLoading(false);
+      }
+    } catch (err) {
+      console.error(err);
+      if (showError) {
         toast.error('Could not fetch table information.');
-      });
+      }
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchTables({ showError: true });
+  }, [fetchTables]);
+
+  // Fallback polling when Socket.IO is unavailable (e.g. serverless deployments)
+  useRealtimeFallback(() => {
+    fetchTables({ showError: false });
+  }, 4000);
 
   // ===============================
   // SOCKET LISTENERS (REAL-TIME UPDATES)
@@ -62,9 +71,9 @@ export default function CustomerLanding() {
         )
       );
 
-      // If this customer's active table was closed / cleared by staff
+      // If this customer's active table was closed / cleared / reset by staff
       const currentSavedId = localStorage.getItem('customer_table_id');
-      if (currentSavedId === tableId && (status === 'Dirty' || status === 'Blocked')) {
+      if (currentSavedId === tableId && status !== 'Occupied') {
         localStorage.removeItem('customer_table_id');
         localStorage.removeItem('customer_table_name');
         setMyTableId(null);
@@ -82,17 +91,40 @@ export default function CustomerLanding() {
   // ===============================
   // TABLE CLICK HANDLER
   // ===============================
-  const handleTableSelect = (table) => {
+  const handleTableSelect = async (table) => {
     if (navigatingTableId) return;
     const isMyTable = myTableId === table._id;
 
-    // 1. If it's a Clean table, start a new session
+    // 1. If it's a Clean table, mark it Occupied immediately and start session
     if (table.status === 'Clean') {
-      localStorage.setItem('customer_table_id', table._id);
-      localStorage.setItem('customer_table_name', table.name);
-      setMyTableId(table._id);
       setNavigatingTableId(table._id);
-      router.push(`/table/${table._id}`);
+      try {
+        const { data } = await api.post(`/tables/${table._id}/occupy`);
+        const updatedTable = data?.table;
+        if (updatedTable) {
+          setTables(prev =>
+            prev.map(t => (t._id === table._id ? updatedTable : t))
+          );
+        }
+        localStorage.setItem('customer_table_id', table._id);
+        localStorage.setItem('customer_table_name', table.name);
+        setMyTableId(table._id);
+        router.push(`/table/${table._id}`);
+      } catch (err) {
+        const latestTable = err.response?.data?.table;
+        if (latestTable) {
+          setTables(prev =>
+            prev.map(t => (t._id === table._id ? latestTable : t))
+          );
+        } else {
+          fetchTables({ showError: false });
+        }
+        toast.warn(
+          err.response?.data?.message ||
+            `Table ${table.name} is no longer available.`
+        );
+        setNavigatingTableId(null);
+      }
       return;
     }
 
@@ -118,12 +150,16 @@ export default function CustomerLanding() {
   };
 
   // Leave / clear current table session manually
-  const handleLeaveTable = (e) => {
+  const handleLeaveTable = async (e) => {
     e.stopPropagation();
     if (confirm('Do you want to switch or leave your active table?')) {
+      if (myTableId) {
+        await api.post(`/tables/${myTableId}/release`).catch(() => null);
+      }
       localStorage.removeItem('customer_table_id');
       localStorage.removeItem('customer_table_name');
       setMyTableId(null);
+      fetchTables({ showError: false });
       toast.info('Table session cleared.');
     }
   };
@@ -197,7 +233,7 @@ export default function CustomerLanding() {
                   You are seated at {myActiveTable.name}
                 </h3>
                 <p className="text-sm text-blue-700">
-                  Your table has an active order. Want to add more items or review your order?
+                  You have an active table session. Open the menu to place or review your order.
                 </p>
               </div>
             </div>

@@ -21,7 +21,7 @@ import {
   FiTrash2,
   FiAlertTriangle,
 } from 'react-icons/fi';
-import { useSocket } from '@/context/SocketContext';
+import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
 import LoadingSpinner from '@/component/LoadingSpinner';
 
 const ORDER_STATUS_BADGE = {
@@ -182,6 +182,8 @@ export default function WaiterWorkspace({ embedded = false }) {
   useEffect(() => {
     fetchInitialData();
   }, [fetchInitialData]);
+
+  useRealtimeFallback(() => fetchInitialData(false), 4000);
 
   // ===============================
   // SOCKET EVENTS

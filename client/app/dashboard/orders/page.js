@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '@/utils/api';
 import { toast } from 'react-toastify';
-import { useSocket } from '@/context/SocketContext';
+import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
 import ConfirmBillModal from '@/component/admin/ConfirmBillModal';
 import LoadingSpinner from '@/component/LoadingSpinner';
 import {
@@ -29,17 +29,18 @@ export default function LiveOrders() {
   const [updatedOrderId, setUpdatedOrderId] = useState(null);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
+  const fetchOrders = useCallback(async () => {
+    try {
+      const { data } = await api.get('/orders');
+      setOrders(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const fetchOrders = async () => {
-      try {
-        const { data } = await api.get('/orders');
-        setOrders(data);
-        setLoading(false);
-      } catch (err) {
-        console.error(err);
-        setLoading(false);
-      }
-    };
     fetchOrders();
 
     if (!socket) return;
@@ -87,7 +88,9 @@ export default function LiveOrders() {
       socket.off('order_updated', handleOrderUpdated);
       socket.off('order_cancelled', handleOrderCancelled);
     };
-  }, [socket]);
+  }, [socket, fetchOrders]);
+
+  useRealtimeFallback(fetchOrders, 4000, !loading);
 
   const updateStatus = async (orderId, newStatus) => {
     if (newStatus !== 'Pending') {

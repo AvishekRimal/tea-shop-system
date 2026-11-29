@@ -19,6 +19,7 @@ dotenv.config();
 connectDB();
 
 const app = express();
+app.set('trust proxy', 1);
 
 // 1. Create the HTTP Server explicitly
 const server = http.createServer(app);
@@ -28,7 +29,8 @@ const io = new Server(server, {
   cors: {
     origin: "*", // Allow all origins for now (React frontend will run on port 3000 or 5173)
     methods: ["GET", "POST", "PUT", "DELETE"]
-  }
+  },
+  transports: ['websocket', 'polling']
 });
 
 // Middleware
@@ -47,6 +49,11 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     console.log('User disconnected');
   });
+});
+
+// Health check
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok' });
 });
 
 // Routes

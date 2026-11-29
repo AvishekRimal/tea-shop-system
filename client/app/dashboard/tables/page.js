@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '@/utils/api';
 import { toast } from 'react-toastify';
+import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
 import LoadingSpinner from '@/component/LoadingSpinner';
 import {
   Armchair,
@@ -70,9 +71,20 @@ export default function TablesPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingTableId, setDeletingTableId] = useState(null);
 
+  const socket = useSocket();
+
   // ===============================
   // FETCH TABLES
   // ===============================
+  const silentFetchTables = useCallback(async () => {
+    try {
+      const { data } = await api.get('/tables');
+      setTables(data);
+    } catch {
+      // Ignore silent background sync errors
+    }
+  }, []);
+
   useEffect(() => {
     const loadTables = async () => {
       setRefreshing(true);
@@ -88,6 +100,21 @@ export default function TablesPage() {
     };
     loadTables();
   }, [refreshKey]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const handleTableStatusUpdate = ({ tableId, status }) => {
+      setTables((prev) =>
+        prev.map((t) => (t._id === tableId ? { ...t, status } : t))
+      );
+    };
+    socket.on('table_status_update', handleTableStatusUpdate);
+    return () => {
+      socket.off('table_status_update', handleTableStatusUpdate);
+    };
+  }, [socket]);
+
+  useRealtimeFallback(silentFetchTables, 5000, !initialLoading);
 
   // ===============================
   // ADD TABLE

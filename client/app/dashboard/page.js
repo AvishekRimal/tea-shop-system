@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import api from '@/utils/api';
 import { useAuth } from '@/context/AuthContext';
-import { useSocket } from '@/context/SocketContext';
+import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
 import { toast } from 'react-toastify';
 import RevenueTrendChart from '../../component/admin/RevenueTrendChart';
 import PopularItemsChart from '../../component/admin/PopularItemsChart';
@@ -249,6 +249,8 @@ export default function DashboardHome() {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [socket, fetchOverviewData]);
+
+  useRealtimeFallback(() => fetchOverviewData({ silent: true }), 8000, !loading);
 
   const trendSeries = useMemo(() => buildLast7DaysSeries(sevenDayRows), [sevenDayRows]);
 

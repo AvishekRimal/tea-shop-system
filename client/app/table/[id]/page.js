@@ -18,7 +18,7 @@ import {
 } from 'react-icons/fi';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { useSocket } from '@/context/SocketContext';
+import { useSocket, useRealtimeFallback } from '@/context/SocketContext';
 import LoadingSpinner from '@/component/LoadingSpinner';
 
 export default function CustomerMenu() {
@@ -34,6 +34,7 @@ export default function CustomerMenu() {
   const [showCartDetails, setShowCartDetails] = useState(false);
   const [cancellingItemKey, setCancellingItemKey] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [occupiedByOther, setOccupiedByOther] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [lastOrderTypes, setLastOrderTypes] = useState({ hasKitchen: false, hasReadyMade: false });
@@ -41,24 +42,66 @@ export default function CustomerMenu() {
   // ===============================
   // FETCH TABLE, MENU & ACTIVE ORDERS
   // ===============================
-  const fetchTableAndMenu = useCallback(async () => {
+  const syncTableAndOrders = useCallback(async ({ occupyIfClean = false } = {}) => {
     if (!tableId) return;
     try {
-      const [menuRes, tableRes, activeOrdersRes] = await Promise.all([
-        api.get('/menu'),
+      const [tableRes, activeOrdersRes] = await Promise.all([
         api.get(`/tables/${tableId}`),
         api.get(`/orders/table/${tableId}/active`).catch(() => ({ data: { orders: [] } }))
       ]);
 
-      setMenu(menuRes.data);
-      setTable(tableRes.data);
-      setActiveOrders(activeOrdersRes.data?.orders || []);
+      let currentTable = tableRes.data;
+      const savedTableId = localStorage.getItem('customer_table_id');
 
-      // Store table session in localStorage
-      localStorage.setItem('customer_table_id', tableId);
-      if (tableRes.data?.name) {
-        localStorage.setItem('customer_table_name', tableRes.data.name);
+      // If table is Clean on initial entry (e.g. QR/link) or after unlock, occupy it automatically
+      if (occupyIfClean && currentTable?.status === 'Clean') {
+        try {
+          const occupyRes = await api.post(`/tables/${tableId}/occupy`);
+          currentTable = occupyRes.data?.table || { ...currentTable, status: 'Occupied' };
+          localStorage.setItem('customer_table_id', tableId);
+          if (currentTable?.name) localStorage.setItem('customer_table_name', currentTable.name);
+          setOccupiedByOther(false);
+        } catch (occupyErr) {
+          if (occupyErr.response?.data?.table) {
+            currentTable = occupyErr.response.data.table;
+          }
+        }
       }
+
+      if (currentTable?.status === 'Occupied') {
+        const latestSavedId = localStorage.getItem('customer_table_id');
+        if (latestSavedId !== tableId) {
+          setOccupiedByOther(true);
+        } else {
+          setOccupiedByOther(false);
+          if (currentTable?.name) {
+            localStorage.setItem('customer_table_name', currentTable.name);
+          }
+        }
+      } else {
+        setOccupiedByOther(false);
+        if (savedTableId === tableId) {
+          localStorage.removeItem('customer_table_id');
+          localStorage.removeItem('customer_table_name');
+        }
+      }
+
+      setTable(currentTable);
+      setActiveOrders(activeOrdersRes.data?.orders || []);
+    } catch (err) {
+      console.error('Error syncing table data:', err);
+    }
+  }, [tableId]);
+
+  const fetchTableAndMenu = useCallback(async () => {
+    if (!tableId) return;
+    try {
+      const [menuRes] = await Promise.all([
+        api.get('/menu'),
+        syncTableAndOrders({ occupyIfClean: true })
+      ]);
+
+      setMenu(menuRes.data);
     } catch (err) {
       console.error('Error loading table data:', err);
       toast.error('Could not find that table. Redirecting home.');
@@ -66,11 +109,20 @@ export default function CustomerMenu() {
     } finally {
       setLoading(false);
     }
-  }, [tableId, router]);
+  }, [tableId, router, syncTableAndOrders]);
 
   useEffect(() => {
     fetchTableAndMenu();
   }, [fetchTableAndMenu]);
+
+  useRealtimeFallback(
+    () =>
+      syncTableAndOrders({
+        occupyIfClean: table?.status === 'Blocked' || table?.status === 'Dirty'
+      }),
+    4000,
+    !loading
+  );
 
   // ===============================
   // REAL-TIME SOCKET LISTENERS
@@ -84,6 +136,11 @@ export default function CustomerMenu() {
         setTable(prev => {
           if (status === 'Clean' && (prev?.status === 'Blocked' || prev?.status === 'Dirty')) {
             toast.success('Table has been activated by waiter! You can now order.');
+            syncTableAndOrders({ occupyIfClean: true });
+          } else if (status === 'Clean' && prev?.status === 'Occupied') {
+            localStorage.removeItem('customer_table_id');
+            localStorage.removeItem('customer_table_name');
+            toast.info('This table session has ended.');
           }
           return prev ? { ...prev, status } : null;
         });
@@ -91,6 +148,7 @@ export default function CustomerMenu() {
         if (status === 'Dirty' || status === 'Blocked') {
           localStorage.removeItem('customer_table_id');
           localStorage.removeItem('customer_table_name');
+          setOccupiedByOther(false);
           toast.info('This table session has ended.');
         }
       }
@@ -147,7 +205,7 @@ export default function CustomerMenu() {
       socket.off('order_updated', handleOrderUpdated);
       socket.off('order_cancelled', handleOrderCancelled);
     };
-  }, [socket, tableId]);
+  }, [socket, tableId, syncTableAndOrders]);
 
   // ===============================
   // CART LOGIC
@@ -319,6 +377,29 @@ export default function CustomerMenu() {
           className="mt-8 bg-slate-200 hover:bg-slate-300 text-slate-700 px-6 py-2.5 rounded-xl font-semibold transition"
         >
           Select Another Table
+        </button>
+      </div>
+    );
+  }
+
+  // 🔒 IF TABLE IS OCCUPIED BY ANOTHER GUEST
+  if (occupiedByOther && table?.status === 'Occupied') {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-20 h-20 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center text-4xl mb-6 shadow-sm">
+          <FiLock />
+        </div>
+        <h1 className="text-2xl font-bold text-slate-800">
+          Table {table.name} is Currently Occupied
+        </h1>
+        <p className="text-slate-500 mt-2 max-w-md">
+          Another guest is currently seated at this table. Please choose an available table.
+        </p>
+        <button
+          onClick={() => router.push('/')}
+          className="mt-6 bg-blue-600 text-white px-6 py-2.5 rounded-xl font-semibold hover:bg-blue-700 transition"
+        >
+          Back to Tables
         </button>
       </div>
     );
