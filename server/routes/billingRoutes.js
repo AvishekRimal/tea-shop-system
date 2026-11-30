@@ -5,6 +5,7 @@ const Order = require('../models/Order');
 const Bill = require('../models/Bill');
 const Table = require('../models/Table');
 const Visit = require('../models/Visit');
+const User = require('../models/User');
 const protect = require('../middleware/authMiddleware');
 const { receptionOrAdmin } = require('../middleware/roleMiddleware');
 
@@ -35,20 +36,83 @@ async function generateNextBillNumber() {
 // @access  Reception or Admin
 router.get('/today', protect, receptionOrAdmin, async (req, res) => {
   try {
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+    const dateParam = typeof req.query.date === 'string' ? req.query.date.trim() : '';
+    let startOfDay;
+    let endOfDay;
 
-    const endOfDay = new Date();
-    endOfDay.setHours(23, 59, 59, 999);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      startOfDay = new Date(`${dateParam}T00:00:00.000`);
+      endOfDay = new Date(`${dateParam}T23:59:59.999`);
+    } else {
+      startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      endOfDay = new Date();
+      endOfDay.setHours(23, 59, 59, 999);
+    }
 
     const bills = await Bill.find({
       createdAt: { $gte: startOfDay, $lte: endOfDay }
     })
       .sort({ createdAt: -1 })
       .populate('tableId', 'name')
+      .populate('billedBy', 'name')
       .lean();
 
-    const summary = bills.reduce(
+    const legacyVisitIds = [];
+    const legacyOrderIds = [];
+    for (const bill of bills) {
+      if (!bill.items || bill.items.length === 0) {
+        if (bill.visitId) legacyVisitIds.push(bill.visitId);
+        else if (bill.orderId) legacyOrderIds.push(bill.orderId);
+      }
+    }
+
+    const visitOrdersMap = new Map();
+    const orderMap = new Map();
+
+    if (legacyVisitIds.length > 0) {
+      const visitOrders = await Order.find({ visitId: { $in: legacyVisitIds } }).lean();
+      for (const ord of visitOrders) {
+        const key = ord.visitId.toString();
+        if (!visitOrdersMap.has(key)) visitOrdersMap.set(key, []);
+        visitOrdersMap.get(key).push(...(ord.items || []));
+      }
+    }
+
+    if (legacyOrderIds.length > 0) {
+      const orders = await Order.find({ _id: { $in: legacyOrderIds } }).lean();
+      for (const ord of orders) {
+        orderMap.set(ord._id.toString(), ord.items || []);
+      }
+    }
+
+    const normalizedBills = bills.map((bill) => {
+      let items = bill.items && bill.items.length > 0 ? bill.items : [];
+      if (items.length === 0) {
+        if (bill.visitId && visitOrdersMap.has(bill.visitId.toString())) {
+          items = visitOrdersMap.get(bill.visitId.toString());
+        } else if (bill.orderId && orderMap.has(bill.orderId.toString())) {
+          items = orderMap.get(bill.orderId.toString());
+        }
+      }
+
+      const itemCount = items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+
+      return {
+        ...bill,
+        items,
+        itemCount,
+        billNumber: bill.billNumber || bill._id.toString().slice(-6).toUpperCase(),
+        tableName: bill.tableName || bill.tableId?.name || 'Table',
+        paymentMethod: bill.paymentMethod || 'Cash',
+        subtotal: Number(bill.subtotal ?? bill.total ?? 0),
+        discount: Number(bill.discount) || 0,
+        total: Number(bill.total) || 0,
+        billedByName: bill.billedByName || bill.billedBy?.name || ''
+      };
+    });
+
+    const summary = normalizedBills.reduce(
       (acc, bill) => {
         const total = Number(bill.total) || 0;
         const discount = Number(bill.discount) || 0;
@@ -73,14 +137,6 @@ router.get('/today', protect, receptionOrAdmin, async (req, res) => {
         cardTotal: 0
       }
     );
-
-    const normalizedBills = bills.map((bill) => ({
-      ...bill,
-      billNumber: bill.billNumber || bill._id.toString().slice(-6).toUpperCase(),
-      tableName: bill.tableName || bill.tableId?.name || 'Table',
-      paymentMethod: bill.paymentMethod || 'Cash',
-      discount: Number(bill.discount) || 0
-    }));
 
     res.json({ bills: normalizedBills, summary });
   } catch (err) {
@@ -130,6 +186,11 @@ router.post('/finalize/visit-by-table/:tableId', protect, receptionOrAdmin, asyn
       ? paymentMethod
       : 'Cash';
 
+    const staffUserId = req.user?.id || req.user?._id || null;
+    const staffUser = staffUserId
+      ? await User.findById(staffUserId).select('name').lean()
+      : null;
+
     // 4. Create ONE final bill with sequential billNumber and item snapshot
     const billNumber = await generateNextBillNumber();
     const newBill = new Bill({
@@ -145,8 +206,8 @@ router.post('/finalize/visit-by-table/:tableId', protect, receptionOrAdmin, asyn
       total,
       paymentMethod: resolvedPaymentMethod,
       customerNote: typeof customerNote === 'string' ? customerNote.trim() : '',
-      billedBy: req.user?._id || null,
-      billedByName: req.user?.name || ''
+      billedBy: staffUserId,
+      billedByName: staffUser?.name || req.user?.name || ''
     });
     await newBill.save();
 
