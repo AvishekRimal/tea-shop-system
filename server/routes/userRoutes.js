@@ -6,7 +6,7 @@ const { userUpload } = require('../config/cloudinary');
 const protect = require('../middleware/authMiddleware');
 const { adminOnly } = require('../middleware/roleMiddleware');
 
-const ALLOWED_ROLES = ['Admin', 'Waiter', 'Kitchen'];
+const ALLOWED_ROLES = ['Admin', 'Waiter', 'Kitchen', 'Reception'];
 
 /**
  * Wrap multer upload middleware so upload/format errors return clean 400 responses.

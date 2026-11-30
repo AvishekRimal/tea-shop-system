@@ -24,6 +24,7 @@ import {
 const ROLE_BADGE_STYLES = {
   Admin: 'bg-purple-100 text-purple-700 border-purple-200',
   Waiter: 'bg-blue-100 text-blue-700 border-blue-200',
+  Reception: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   Kitchen: 'bg-amber-100 text-amber-800 border-amber-200',
 };
 
@@ -173,6 +174,7 @@ function UserFormModal({
                 className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="Waiter">Waiter</option>
+                <option value="Reception">Reception</option>
                 <option value="Kitchen" disabled={kitchenOptionDisabled}>
                   Kitchen {kitchenOptionDisabled ? '(Already exists — max 1)' : '(Only 1 login)'}
                 </option>
@@ -375,9 +377,10 @@ export default function UsersPage() {
 
   const counts = useMemo(() => {
     const waiters = users.filter((u) => u.role === 'Waiter').length;
+    const reception = users.filter((u) => u.role === 'Reception').length;
     const kitchen = users.filter((u) => u.role === 'Kitchen').length;
     const admins = users.filter((u) => u.role === 'Admin').length;
-    return { total: users.length, waiters, kitchen, admins };
+    return { total: users.length, waiters, reception, kitchen, admins };
   }, [users]);
 
   const filteredUsers = useMemo(() => {
@@ -400,7 +403,7 @@ export default function UsersPage() {
         <div>
           <h1 className="text-3xl font-bold text-slate-800">User Management</h1>
           <p className="text-slate-500 mt-1">
-            Add and manage waiters and admins with email &amp; password login access.
+            Add and manage waiters, receptionists, kitchen staff, and admins with login access.
           </p>
         </div>
         <button
@@ -413,7 +416,7 @@ export default function UsersPage() {
       </header>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
             <FiUsers size={22} />
@@ -431,6 +434,16 @@ export default function UsersPage() {
           <div>
             <p className="text-xs font-bold uppercase text-slate-400">Waiters</p>
             <p className="text-2xl font-bold text-blue-600">{counts.waiters}</p>
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <FiUsers size={22} />
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase text-slate-400">Reception</p>
+            <p className="text-2xl font-bold text-emerald-600">{counts.reception}</p>
           </div>
         </div>
 
@@ -458,7 +471,7 @@ export default function UsersPage() {
       {/* Filter & Search Bar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm mb-6 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         <div className="flex flex-wrap gap-2">
-          {['All', 'Waiter', 'Kitchen', 'Admin'].map((role) => (
+          {['All', 'Waiter', 'Reception', 'Kitchen', 'Admin'].map((role) => (
             <button
               key={role}
               onClick={() => setRoleFilter(role)}
@@ -468,7 +481,11 @@ export default function UsersPage() {
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              {role === 'All' ? 'All Users' : role === 'Kitchen' ? 'Kitchen' : `${role}s`}
+              {role === 'All'
+                ? 'All Users'
+                : role === 'Kitchen' || role === 'Reception'
+                ? role
+                : `${role}s`}
             </button>
           ))}
         </div>

@@ -16,6 +16,7 @@ export default function WaiterLayout({ children }) {
       router.push('/login'); // Not logged in
     } else if (role !== 'waiter') {
       if (role === 'kitchen') router.push('/kitchen');
+      else if (role === 'reception') router.push('/reception');
       else router.push('/dashboard'); // Admin or Shopkeeper
     }
   }, [user, loading, router]);

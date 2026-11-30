@@ -19,6 +19,7 @@ export default function DashboardLayout({ children }) {
     } else if (!isAdmin) {
       if (role === 'waiter') router.push('/waiter');
       else if (role === 'kitchen') router.push('/kitchen');
+      else if (role === 'reception') router.push('/reception');
       else router.push('/login');
     }
   }, [user, loading, isAdmin, role, router]);

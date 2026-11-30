@@ -7,7 +7,7 @@ const UserSchema = new mongoose.Schema({
   phone: { type: String, default: '', trim: true },
   image: { type: String, default: '' },
   password: { type: String, required: true },
-  role: { type: String, enum: ['Admin', 'Waiter', 'Kitchen'], default: 'Waiter' }
+  role: { type: String, enum: ['Admin', 'Waiter', 'Kitchen', 'Reception'], default: 'Waiter' }
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', UserSchema);

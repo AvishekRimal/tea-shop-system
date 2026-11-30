@@ -39,6 +39,7 @@ export const AuthProvider = ({ children }) => {
       if (role === 'admin' || role === 'shopkeeper') router.push('/dashboard');
       else if (role === 'waiter') router.push('/waiter');
       else if (role === 'kitchen') router.push('/kitchen');
+      else if (role === 'reception') router.push('/reception');
       
       return { success: true };
     } catch (err) {

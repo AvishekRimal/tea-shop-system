@@ -6,7 +6,7 @@ const Bill = require('../models/Bill');
 const Table = require('../models/Table');
 const Visit = require('../models/Visit');
 const protect = require('../middleware/authMiddleware');
-const { adminOnly } = require('../middleware/roleMiddleware');
+const { receptionOrAdmin } = require('../middleware/roleMiddleware');
 
 /**
  * Generate the next sequential bill number (e.g. BILL-0001).
@@ -30,11 +30,72 @@ async function generateNextBillNumber() {
   return `BILL-${String(nextNum).padStart(4, '0')}`;
 }
 
+// @route   GET /api/billing/today
+// @desc    Get today's generated bills and payment breakdown for Reception / Admin
+// @access  Reception or Admin
+router.get('/today', protect, receptionOrAdmin, async (req, res) => {
+  try {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const bills = await Bill.find({
+      createdAt: { $gte: startOfDay, $lte: endOfDay }
+    })
+      .sort({ createdAt: -1 })
+      .populate('tableId', 'name')
+      .lean();
+
+    const summary = bills.reduce(
+      (acc, bill) => {
+        const total = Number(bill.total) || 0;
+        const discount = Number(bill.discount) || 0;
+        const method = bill.paymentMethod || 'Cash';
+
+        acc.totalBills += 1;
+        acc.totalRevenue += total;
+        acc.totalDiscount += discount;
+
+        if (method === 'UPI') acc.upiTotal += total;
+        else if (method === 'Card') acc.cardTotal += total;
+        else acc.cashTotal += total;
+
+        return acc;
+      },
+      {
+        totalBills: 0,
+        totalRevenue: 0,
+        totalDiscount: 0,
+        cashTotal: 0,
+        upiTotal: 0,
+        cardTotal: 0
+      }
+    );
+
+    const normalizedBills = bills.map((bill) => ({
+      ...bill,
+      billNumber: bill.billNumber || bill._id.toString().slice(-6).toUpperCase(),
+      tableName: bill.tableName || bill.tableId?.name || 'Table',
+      paymentMethod: bill.paymentMethod || 'Cash',
+      discount: Number(bill.discount) || 0
+    }));
+
+    res.json({ bills: normalizedBills, summary });
+  } catch (err) {
+    console.error('Fetch today bills error:', err);
+    res.status(500).json({ error: 'Server error while loading today bills.' });
+  }
+});
+
 // @route   POST /api/billing/finalize/visit-by-table/:tableId
 // @desc    Finalize a VISIT for a table, generate one bill for ALL its orders
-router.post('/finalize/visit-by-table/:tableId', protect, adminOnly, async (req, res) => {
+// @access  Reception or Admin
+router.post('/finalize/visit-by-table/:tableId', protect, receptionOrAdmin, async (req, res) => {
   try {
     const { tableId } = req.params;
+    const { paymentMethod, discount, customerNote } = req.body || {};
 
     // 1. Find the active visit for the specific table
     const visit = await Visit.findOne({ tableId: tableId, isActive: true });
@@ -42,7 +103,7 @@ router.post('/finalize/visit-by-table/:tableId', protect, adminOnly, async (req,
       return res.status(404).json({ message: 'No active visit found for this table.' });
     }
 
-    // 2. Find ALL orders associated with this visit
+    // 2. Find ALL orders associated with this visit (including Pending/Cooking/Ready/Served)
     const orders = await Order.find({ visitId: visit._id }).populate('tableId items.menuItem');
     if (orders.length === 0) {
       visit.isActive = false;
@@ -61,8 +122,13 @@ router.post('/finalize/visit-by-table/:tableId', protect, adminOnly, async (req,
     }));
 
     const subtotal = orders.reduce((acc, order) => acc + (order.totalAmount || 0), 0);
+    const parsedDiscount = Math.max(0, Math.min(subtotal, Number(discount) || 0));
     const tax = 0;
-    const total = subtotal;
+    const total = Math.max(0, subtotal - parsedDiscount);
+    const allowedPaymentMethods = ['Cash', 'UPI', 'Card'];
+    const resolvedPaymentMethod = allowedPaymentMethods.includes(paymentMethod)
+      ? paymentMethod
+      : 'Cash';
 
     // 4. Create ONE final bill with sequential billNumber and item snapshot
     const billNumber = await generateNextBillNumber();
@@ -74,8 +140,13 @@ router.post('/finalize/visit-by-table/:tableId', protect, adminOnly, async (req,
       tableName: orders[0].tableId?.name || '',
       items: snapshotItems,
       subtotal,
+      discount: parsedDiscount,
       tax,
-      total
+      total,
+      paymentMethod: resolvedPaymentMethod,
+      customerNote: typeof customerNote === 'string' ? customerNote.trim() : '',
+      billedBy: req.user?._id || null,
+      billedByName: req.user?.name || ''
     });
     await newBill.save();
 
@@ -87,14 +158,31 @@ router.post('/finalize/visit-by-table/:tableId', protect, adminOnly, async (req,
     // 6. Mark table as Dirty
     const updatedTable = await Table.findByIdAndUpdate(tableId, { status: 'Dirty' }, { new: true });
 
-    // 7. Notify all clients (waiters, etc.) that this table is now dirty
-    req.io.emit('table_status_update', { tableId: updatedTable._id, status: updatedTable.status });
+    // 7. Notify all clients (KDS, Waiter, Reception) of order completion, bill, and table status
+    if (req.io) {
+      for (const ord of orders) {
+        req.io.emit('order_status_update', {
+          ...ord.toObject(),
+          status: 'Completed'
+        });
+      }
+      if (updatedTable) {
+        req.io.emit('table_status_update', {
+          tableId: updatedTable._id,
+          status: updatedTable.status
+        });
+      }
+      req.io.emit('bill_generated', {
+        bill: newBill,
+        tableId: updatedTable?._id || tableId
+      });
+    }
 
     // 8. Send back a combined object for the bill modal on the frontend
     res.json({
       bill: newBill,
       table: orders[0].tableId,
-      items: allItems
+      items: snapshotItems
     });
   } catch (err) {
     console.error("Billing Error:", err);

@@ -19,6 +19,7 @@ export default function KitchenLayout({ children }) {
       router.push('/login');
     } else if (role !== 'kitchen') {
       if (role === 'waiter') router.push('/waiter');
+      else if (role === 'reception') router.push('/reception');
       else if (role === 'admin' || role === 'shopkeeper') router.push('/dashboard');
       else router.push('/login');
     }

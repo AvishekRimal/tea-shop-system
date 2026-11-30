@@ -17,8 +17,13 @@ const BillSchema = new mongoose.Schema({
     }
   ],
   subtotal: { type: Number, required: true },
+  discount: { type: Number, default: 0 },
   tax: { type: Number, default: 0 },
-  total: { type: Number, required: true }
+  total: { type: Number, required: true },
+  paymentMethod: { type: String, enum: ['Cash', 'UPI', 'Card'], default: 'Cash' },
+  customerNote: { type: String, default: '' },
+  billedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  billedByName: { type: String, default: '' }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Bill', BillSchema);

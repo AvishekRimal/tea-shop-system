@@ -324,7 +324,7 @@ export default function DashboardHome() {
   }, [itemSales]);
 
   const staffBreakdown = useMemo(() => {
-    const counts = { Admin: 0, Waiter: 0, Kitchen: 0 };
+    const counts = { Admin: 0, Waiter: 0, Reception: 0, Kitchen: 0 };
     for (const member of staffList) {
       if (counts[member.role] !== undefined) counts[member.role] += 1;
     }
@@ -447,8 +447,15 @@ export default function DashboardHome() {
 
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
-              href="/dashboard/orders"
+              href="/dashboard/reception"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm transition shadow-sm"
+            >
+              <Receipt className="w-4 h-4" />
+              Reception &amp; Billing
+            </Link>
+            <Link
+              href="/dashboard/orders"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-medium text-xs sm:text-sm border border-white/15 transition"
             >
               <Flame className="w-4 h-4" />
               Live Orders
@@ -1047,7 +1054,7 @@ export default function DashboardHome() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
               <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-100">
                 <p className="text-lg font-bold text-purple-800">{staffBreakdown.Admin}</p>
                 <p className="text-[11px] font-semibold text-purple-600">Admins</p>
@@ -1055,6 +1062,10 @@ export default function DashboardHome() {
               <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-100">
                 <p className="text-lg font-bold text-blue-800">{staffBreakdown.Waiter}</p>
                 <p className="text-[11px] font-semibold text-blue-600">Waiters</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100">
+                <p className="text-lg font-bold text-emerald-800">{staffBreakdown.Reception}</p>
+                <p className="text-[11px] font-semibold text-emerald-600">Reception</p>
               </div>
               <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-100">
                 <p className="text-lg font-bold text-amber-800">{staffBreakdown.Kitchen}</p>

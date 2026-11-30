@@ -539,9 +539,9 @@ router.delete('/:orderId/items/:itemId', async (req, res) => {
 router.post('/:orderId/items/:itemId/wrong', protect, async (req, res) => {
   try {
     const role = req.user?.role?.toLowerCase();
-    if (!['waiter', 'admin', 'shopkeeper'].includes(role)) {
+    if (!['waiter', 'admin', 'shopkeeper', 'reception'].includes(role)) {
       return res.status(403).json({
-        message: 'Only Waiter or Admin can mark an item as a wrong order.'
+        message: 'Only Waiter, Reception, or Admin can mark an item as a wrong order.'
       });
     }
 

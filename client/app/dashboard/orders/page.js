@@ -4,16 +4,12 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '@/utils/api';
 import { toast } from 'react-toastify';
 import { useSocket } from '@/context/SocketContext';
-import ConfirmBillModal from '@/component/admin/ConfirmBillModal';
 import LoadingSpinner from '@/component/LoadingSpinner';
 import {
   Clock,
   Flame,
-  Receipt,
   CheckCircle2,
   ChefHat,
-  Printer,
-  X,
   AlertCircle,
   Sparkles,
 } from 'lucide-react';
@@ -22,9 +18,6 @@ export default function LiveOrders() {
   const socket = useSocket();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [billDetails, setBillDetails] = useState(null);
-  const [confirmBillTarget, setConfirmBillTarget] = useState(null);
-  const [isGeneratingBill, setIsGeneratingBill] = useState(false);
   const [delayedOrders, setDelayedOrders] = useState(new Set());
   const [updatedOrderId, setUpdatedOrderId] = useState(null);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
@@ -45,11 +38,14 @@ export default function LiveOrders() {
 
     if (!socket) return;
 
-    // --- CONSOLIDATED SOCKET LISTENERS ---
     const handleNewOrder = (newOrder) =>
       setOrders((prev) => (prev.some((o) => o._id === newOrder._id) ? prev : [newOrder, ...prev]));
 
     const handleStatusUpdate = (updatedOrder) => {
+      if (updatedOrder.status === 'Completed') {
+        setOrders((prevOrders) => prevOrders.filter((order) => order._id !== updatedOrder._id));
+        return;
+      }
       setOrders((prevOrders) =>
         prevOrders.map((order) =>
           order._id === updatedOrder._id ? updatedOrder : order
@@ -75,11 +71,29 @@ export default function LiveOrders() {
       setOrders((prevOrders) => prevOrders.filter((order) => order._id !== orderId));
     };
 
+    const handleTableStatusUpdate = ({ status }) => {
+      if (status === 'Dirty' || status === 'Clean') {
+        fetchOrders();
+      }
+    };
+
+    const handleBillGenerated = ({ tableId }) => {
+      if (tableId) {
+        setOrders((prevOrders) =>
+          prevOrders.filter((order) => (order.tableId?._id || order.tableId) !== tableId)
+        );
+      } else {
+        fetchOrders();
+      }
+    };
+
     socket.on('new_order', handleNewOrder);
     socket.on('order_status_update', handleStatusUpdate);
     socket.on('order_delayed', handleDelayedOrder);
     socket.on('order_updated', handleOrderUpdated);
     socket.on('order_cancelled', handleOrderCancelled);
+    socket.on('table_status_update', handleTableStatusUpdate);
+    socket.on('bill_generated', handleBillGenerated);
 
     return () => {
       socket.off('new_order', handleNewOrder);
@@ -87,6 +101,8 @@ export default function LiveOrders() {
       socket.off('order_delayed', handleDelayedOrder);
       socket.off('order_updated', handleOrderUpdated);
       socket.off('order_cancelled', handleOrderCancelled);
+      socket.off('table_status_update', handleTableStatusUpdate);
+      socket.off('bill_generated', handleBillGenerated);
     };
   }, [socket, fetchOrders]);
 
@@ -108,34 +124,6 @@ export default function LiveOrders() {
       toast.error('Failed to update status');
     } finally {
       setUpdatingOrderId(null);
-    }
-  };
-
-  const requestFinalizeTableBill = (tableId, tableData) => {
-    const totalAmount = tableData.orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-    setConfirmBillTarget({
-      tableId,
-      tableName: tableData.name,
-      orderCount: tableData.orders.length,
-      totalAmount,
-    });
-  };
-
-  const confirmFinalizeTableBill = async () => {
-    if (!confirmBillTarget) return;
-    setIsGeneratingBill(true);
-    try {
-      const { data } = await api.post(`/billing/finalize/visit-by-table/${confirmBillTarget.tableId}`);
-      setBillDetails({
-        bill: data.bill,
-        order: { tableId: data.table, items: data.items },
-      });
-      setOrders((prev) => prev.filter((o) => o.tableId?._id !== confirmBillTarget.tableId));
-      setConfirmBillTarget(null);
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to finalize bill.');
-    } finally {
-      setIsGeneratingBill(false);
     }
   };
 
@@ -162,17 +150,8 @@ export default function LiveOrders() {
     })
     .filter((o) => o.items.length > 0);
 
-  const readyOrdersByTable = orders
-    .filter((o) => o.status === 'Ready' || o.status === 'Served')
-    .reduce((acc, order) => {
-      const tableId = order.tableId?._id;
-      if (!tableId) return acc;
-      if (!acc[tableId]) {
-        acc[tableId] = { name: order.tableId.name, orders: [] };
-      }
-      acc[tableId].orders.push(order);
-      return acc;
-    }, {});
+  const pendingCount = kitchenOrders.filter((o) => o.status === 'Pending').length;
+  const cookingCount = kitchenOrders.filter((o) => o.status === 'Cooking').length;
 
   const renderOrderCard = (order) => {
     const isDelayed = delayedOrders.has(order._id);
@@ -308,8 +287,6 @@ export default function LiveOrders() {
     },
   ];
 
-  const billingEntries = Object.entries(readyOrdersByTable);
-
   return (
     <div className="space-y-6 pb-8">
       {/* Hero Header */}
@@ -319,13 +296,13 @@ export default function LiveOrders() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-xs font-semibold text-emerald-300 mb-3">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Live KDS &amp; Billing
+              Live Kitchen Display (KDS)
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Kitchen Display &amp; Orders
             </h1>
             <p className="text-slate-300 text-sm mt-1">
-              Monitor live kitchen preparation stages and settle completed table bills.
+              Monitor live kitchen preparation stages across Pending, Cooking, Ready, and Served.
             </p>
           </div>
 
@@ -334,9 +311,13 @@ export default function LiveOrders() {
               <span className="text-slate-300">Kitchen Queue</span>{' '}
               <span className="font-bold text-white ml-1">{kitchenOrders.length}</span>
             </div>
-            <div className="px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-xs">
-              <span className="text-emerald-200">Tables Ready to Bill</span>{' '}
-              <span className="font-bold text-emerald-300 ml-1">{billingEntries.length}</span>
+            <div className="px-3.5 py-2 rounded-xl bg-rose-500/20 border border-rose-400/30 text-xs">
+              <span className="text-rose-200">Pending</span>{' '}
+              <span className="font-bold text-rose-300 ml-1">{pendingCount}</span>
+            </div>
+            <div className="px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/30 text-xs">
+              <span className="text-amber-200">Cooking</span>{' '}
+              <span className="font-bold text-amber-300 ml-1">{cookingCount}</span>
             </div>
           </div>
         </div>
@@ -379,156 +360,6 @@ export default function LiveOrders() {
           );
         })}
       </section>
-
-      {/* Ready for Billing */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
-                <Receipt className="w-4 h-4" />
-              </span>
-              Ready for Billing
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Finalize and print invoices for tables with Ready or Served orders.
-            </p>
-          </div>
-          <span className="text-xs font-semibold text-slate-500">
-            {billingEntries.length} {billingEntries.length === 1 ? 'table' : 'tables'} awaiting checkout
-          </span>
-        </div>
-
-        {billingEntries.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {billingEntries.map(([tableId, data]) => {
-              const tableTotal = data.orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-              return (
-                <div
-                  key={tableId}
-                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-emerald-300 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-base text-slate-900">{data.name}</span>
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                        {data.orders.length} order{data.orders.length > 1 ? 's' : ''}
-                      </span>
-                    </div>
-                    <p className="text-sm font-bold text-emerald-700 mt-1">
-                      Total ₹{tableTotal.toFixed(2)}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => requestFinalizeTableBill(tableId, data)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition shrink-0"
-                  >
-                    <Receipt className="w-4 h-4" />
-                    Generate Final Bill
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-8 text-center">
-            <p className="text-sm font-semibold text-slate-600">No tables are ready for billing</p>
-            <p className="text-xs text-slate-400 mt-1">
-              Tables with Ready or Served orders will appear here for checkout.
-            </p>
-          </div>
-        )}
-      </section>
-
-      <ConfirmBillModal
-        isOpen={Boolean(confirmBillTarget)}
-        tableName={confirmBillTarget?.tableName}
-        orderCount={confirmBillTarget?.orderCount}
-        totalAmount={confirmBillTarget?.totalAmount || 0}
-        isProcessing={isGeneratingBill}
-        onCancel={() => !isGeneratingBill && setConfirmBillTarget(null)}
-        onConfirm={confirmFinalizeTableBill}
-      />
-
-      {billDetails && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden animate-fade-in-up">
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-emerald-400" />
-                <span className="font-bold text-sm tracking-wide">TEA SHOP INVOICE</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setBillDetails(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg transition"
-                aria-label="Close invoice"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-6 font-mono text-sm">
-              <div className="flex justify-between text-xs text-slate-600 mb-1.5">
-                <span>Table: <strong className="text-slate-900">{billDetails.order.tableId.name}</strong></span>
-                <span>{new Date(billDetails.bill.createdAt).toLocaleDateString()}</span>
-              </div>
-              <div className="text-xs text-slate-600 mb-4">
-                Bill No:{' '}
-                <strong className="text-slate-900">
-                  {billDetails.bill.billNumber || billDetails.bill._id.slice(-6).toUpperCase()}
-                </strong>
-              </div>
-
-              <hr className="my-3 border-dashed border-slate-300" />
-              <div className="space-y-2">
-                {billDetails.order.items.map((item, i) => (
-                  <div key={i} className="flex text-slate-800">
-                    <span className="flex-1 truncate pr-2">
-                      {item.name} ×{item.quantity}
-                    </span>
-                    <span className="w-20 text-right font-semibold">
-                      ₹{(item.price * item.quantity).toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <hr className="my-3 border-dashed border-slate-300" />
-
-              <div className="flex justify-between font-bold text-lg text-slate-900 pt-1">
-                <span>TOTAL</span>
-                <span className="text-emerald-700">₹{billDetails.bill.total.toFixed(2)}</span>
-              </div>
-              <p className="text-[11px] text-slate-400 text-center mt-1">
-                All prices are inclusive of tax
-              </p>
-              <p className="text-center text-xs text-slate-600 mt-5">
-                Thank you for your visit!
-              </p>
-
-              <div className="flex gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="flex-1 bg-slate-900 hover:bg-emerald-700 text-white py-2.5 rounded-xl font-sans font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition"
-                >
-                  <Printer className="w-4 h-4" />
-                  Print
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBillDetails(null)}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-xl font-sans font-semibold text-xs transition"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

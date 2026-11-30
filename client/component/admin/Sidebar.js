@@ -10,6 +10,7 @@ import {
   FiCoffee,
   FiClipboard,
   FiBell,
+  FiCreditCard,
   FiBarChart2,
   FiUsers,
   FiLogOut,
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { name: 'Menu', href: '/dashboard/menu', icon: FiCoffee },
   { name: 'Orders', href: '/dashboard/orders', icon: FiClipboard },
   { name: 'Waiter', href: '/dashboard/waiter', icon: FiBell },
+  { name: 'Reception', href: '/dashboard/reception', icon: FiCreditCard },
   { name: 'Reports', href: '/dashboard/reports', icon: FiBarChart2 },
   { name: 'Users', href: '/dashboard/users', icon: FiUsers },
 ];

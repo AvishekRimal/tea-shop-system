@@ -77,8 +77,12 @@ async function resolveBillsWithItems(bills) {
       items,
       itemCount,
       subtotal: bill.subtotal || 0,
+      discount: bill.discount || 0,
       tax: bill.tax || 0,
       total: bill.total || 0,
+      paymentMethod: bill.paymentMethod || 'Cash',
+      customerNote: bill.customerNote || '',
+      billedByName: bill.billedByName || '',
       createdAt: bill.createdAt
     };
   });
